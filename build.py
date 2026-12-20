@@ -8,6 +8,7 @@ Usage:
 import html
 import json
 import random
+import re
 import shutil
 import sys
 from datetime import date
@@ -48,6 +49,21 @@ MCQS = load_mcqs()
 ALL = [m for s in SUBJECTS for m in MCQS[s["slug"]]]
 
 
+def load_articles():
+    out = []
+    for f in sorted((DATA / "articles").glob("*.json")) if (DATA / "articles").exists() else []:
+        try:
+            a = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if a.get("slug") and a.get("title") and a.get("sections"):
+            out.append(a)
+    return sorted(out, key=lambda a: (a.get("date", ""), a["slug"]), reverse=True)
+
+
+ARTICLES = load_articles()
+
+
 # ---------- icons (simple line icons, drawn with SVG) ----------
 _ICON_PATHS = {
     "pakistan-studies": '<path d="M5 21V4"/><path d="M5 4h11l-2.5 4L16 12H5"/>',
@@ -60,6 +76,7 @@ _ICON_PATHS = {
     "math-reasoning": '<rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M8 6.5h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18.5h.01M12 18.5h.01M16 18.5h.01"/>',
     "test": '<path d="M9 3h6v3H9z"/><path d="M8 4.5H6a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1h-2"/><path d="M9 12l2 2 4-4"/>',
     "clock": '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/>',
+    "book": '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M8 7h8M8 11h6"/>',
     "calendar": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     "search": '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
     "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -196,6 +213,7 @@ def layout(path, title, desc, body, schemas=(), og_type="website", head=""):
       <a href="{a('subjects/')}">Subjects</a>
       <a href="{a('daily-mcqs/')}">Daily MCQs</a>
       <a href="{a('tests/')}">Tests</a>
+      <a href="{a('guides/')}">Guides</a>
       <a href="{a('mistakes/')}" class="nav-mistakes">My Mistakes<span class="nav-badge" hidden></span></a>
       <a class="cta" href="{a('random-test/')}">Take a Test</a>
     </nav>
@@ -215,7 +233,7 @@ def layout(path, title, desc, body, schemas=(), og_type="website", head=""):
     </div>
     <div><h4>Subjects</h4>{foot_subjects}</div>
     <div><h4>Tests</h4>{foot_tests}</div>
-    <div><h4>Website</h4><a href="{a('daily-mcqs/')}">Daily MCQs</a><a href="{a('about/')}">About</a><a href="{a('contact/')}">Contact</a><a href="{a('privacy-policy/')}">Privacy Policy</a><a href="{a('terms/')}">Terms</a><a href="{a('disclaimer/')}">Disclaimer</a>{insta}</div>
+    <div><h4>Website</h4><a href="{a('daily-mcqs/')}">Daily MCQs</a><a href="{a('guides/')}">Test Guides</a><a href="{a('about/')}">About</a><a href="{a('contact/')}">Contact</a><a href="{a('privacy-policy/')}">Privacy Policy</a><a href="{a('terms/')}">Terms</a><a href="{a('disclaimer/')}">Disclaimer</a>{insta}</div>
   </div>
   <div class="wrap foot-bottom">
     <p>We are an independent study website and are not connected with NTS, PPSC, FPSC or any other testing body. Always check the official advertisement for the latest syllabus.</p>
@@ -482,6 +500,7 @@ def build_tests():
         body = f"""<h2>About {esc(t['short'])}</h2><p>{esc(t['about'])}</p>
 <h2>{esc(t['short'])} test pattern</h2><p>{esc(t['pattern'])}</p>
 <h2>Subjects to prepare</h2><div class="chips">{subj_links}</div>
+{guide_cards([x for x in ARTICLES if x.get("test") == t["slug"]][:3], depth, f"{esc(t['short'])} guides and jobs")}
 {ad_slot()}
 <h2>{esc(t['short'])} practice MCQs</h2>
 {SCOREBAR}
@@ -559,6 +578,7 @@ def build_home():
 <h2>Latest MCQs <a class="small" href="{link(depth, 'daily-mcqs/')}">See all daily MCQs →</a></h2>
 {SCOREBAR}
 {"".join(mcq_html(m, depth, show_subject=True, heading="h3") for m in latest)}
+{guide_cards(ARTICLES[:3], depth, "Latest preparation guides", True)}
 {ad_slot("end")}
 {faq_html(faqs)}"""
     write("", layout("", f"{NAME} – Free MCQs with Answers for NTS, PPSC, FPSC & ETEA Tests",
@@ -603,6 +623,117 @@ def build_daily():
     write(path, layout(path, f"Daily MCQs – New Questions Every Day | {NAME}",
                        "Practice the newest MCQs added daily for PPSC, FPSC, NTS, KPPSC, SPSC, BPSC and ETEA tests, with answers and easy explanations.",
                        body, [breadcrumbs(crumbs), quiz_schema(shown[:30], "Daily MCQs", path)], head=head))
+
+
+KIND_LABEL = {"test": "Test guide", "guide": "Preparation tips", "jobs": "Jobs"}
+
+
+def guide_cards(items, depth, title, more=False):
+    if not items:
+        return ""
+    cards = "".join(
+        f'<a class="g-card" href="{link(depth, "guides/" + x["slug"] + "/")}"><span class="g-kind g-{esc(x.get("kind", "guide"))}">'
+        f'{KIND_LABEL.get(x.get("kind"), "Guide")}</span><h3>{esc(x["title"])}</h3><p>{esc(x.get("desc", ""))}</p>'
+        f'<small>{esc(x.get("date", ""))} · {read_min(x)} min read</small></a>' for x in items)
+    all_link = f' <a class="small" href="{link(depth, "guides/")}">All guides →</a>' if more else ""
+    return f'<section class="guides"><h2>{title}{all_link}</h2><div class="g-grid">{cards}</div></section>'
+
+
+def art_words(x):
+    t = " ".join(x.get("intro", []))
+    for sec in x.get("sections", []):
+        t += " " + " ".join(sec.get("p", [])) + " " + " ".join(sec.get("list", []))
+    return len(t.split())
+
+
+def read_min(x):
+    return max(2, round(art_words(x) / 200))
+
+
+def build_guides():
+    depth = 1
+    path = "guides/"
+    crumbs = [("Home", ""), ("Guides", path)]
+    head = page_head(depth, crumbs, "Test Preparation Guides &amp; Jobs",
+                     "Simple, step-by-step guides on how to pass PPSC, FPSC, NTS and other tests in Pakistan, plus job "
+                     "updates read from official websites. New guides every Monday, Wednesday and Friday.", ic="book")
+    if ARTICLES:
+        body = guide_cards(ARTICLES, depth, "All guides")
+    else:
+        body = (f'<p>New guides are coming soon. Meanwhile, read our <a href="{link(depth, "tests/")}">test pages</a> or '
+                f'<a href="{link(depth, "random-test/")}">take a free test</a>.</p>')
+    schema = {"@context": "https://schema.org", "@type": "CollectionPage", "name": "Test Preparation Guides",
+              "url": absurl(path), "hasPart": [{"@type": "Article", "headline": x["title"],
+                                               "url": absurl("guides/" + x["slug"] + "/")} for x in ARTICLES[:30]]}
+    write(path, layout(path, f"Test Preparation Guides for PPSC, FPSC & NTS | {NAME}",
+                       "Free step-by-step guides on how to prepare for and pass PPSC, FPSC, NTS, KPPSC, SPSC, BPSC and ETEA tests, with job updates from official websites.",
+                       body, [breadcrumbs(crumbs), schema], head=head))
+    depth = 2
+    by_test = {t["slug"]: t for t in TESTS}
+    for x in ARTICLES:
+        p = f"guides/{x['slug']}/"
+        crumbs = [("Home", ""), ("Guides", "guides/"), (x["title"], p)]
+        linked = set()
+
+        def linkify(text):
+            out = esc(text)
+            for t in sorted(TESTS, key=lambda t: -len(t["short"])):
+                if t["slug"] in linked:
+                    continue
+                pat = re.compile(r"(?<![A-Za-z>/-])" + re.escape(t["short"]) + r"(?![A-Za-z<-])")
+                m = pat.search(out)
+                if m:
+                    url = link(depth, "tests/" + t["slug"] + "/")
+                    out = out[:m.start()] + f'<a href="{url}">{t["short"]}</a>' + out[m.end():]
+                    linked.add(t["slug"])
+            return out
+
+        secs = x.get("sections", [])
+        toc = "".join(f'<li><a href="#s{i + 1}">{esc(sec["h"])}</a></li>' for i, sec in enumerate(secs))
+        t = by_test.get(x.get("test") or "")
+        cta_link = link(depth, "random-test/") + (f'#{t["slug"]}' if t else "")
+        cta_name = f'{t["short"]} mock test' if t else "free timed test"
+        cta = (f'<aside class="g-cta"><b>Practice while you read</b><p>Try a {esc(cta_name)} with answers and explanations. Free, no sign-up.</p>'
+               f'<a class="btn gold" href="{cta_link}">{icon("play", "ico sm")} Start {esc(cta_name)}</a></aside>')
+        parts = [f'<div class="g-intro">' + "".join(f"<p>{linkify(q)}</p>" for q in x.get("intro", [])) + "</div>"]
+        if len(secs) > 3:
+            parts.append(f'<nav class="toc" aria-label="In this guide"><b>In this guide</b><ol>{toc}</ol></nav>')
+        for i, sec in enumerate(secs):
+            body_sec = "".join(f"<p>{linkify(q)}</p>" for q in sec.get("p", []))
+            if sec.get("list"):
+                body_sec += "<ul>" + "".join(f"<li>{linkify(li)}</li>" for li in sec["list"]) + "</ul>"
+            parts.append(f'<section id="s{i + 1}"><h2>{esc(sec["h"])}</h2>{body_sec}</section>')
+            if i == 1:
+                parts.append(cta)
+            if i in (2, 5) and i < len(secs) - 1:
+                parts.append(ad_slot())
+        if x.get("kind") == "jobs":
+            parts.append('<p class="g-note">Job details change quickly. Always confirm posts, eligibility and last dates on the official website and in the official advertisement before you apply.</p>')
+        if x.get("sources"):
+            parts.append('<p class="g-src">Source: ' + ", ".join(
+                f'<a href="{esc(s_["url"])}" rel="nofollow noopener" target="_blank">{esc(s_["title"])}</a>' for s_ in x["sources"]) + "</p>")
+        faqs = [(f["q"], f["a"]) for f in x.get("faqs", []) if f.get("q") and f.get("a")]
+        if faqs:
+            parts.append(faq_html(faqs))
+        parts.append(ad_slot("end"))
+        if t:
+            parts.append(f'<p><a class="btn" href="{link(depth, "tests/" + t["slug"] + "/")}">{esc(t["short"])} pattern, subjects &amp; practice MCQs →</a></p>')
+        others = [o for o in ARTICLES if o["slug"] != x["slug"]]
+        others = sorted(others, key=lambda o: (o.get("test") != x.get("test"), o.get("kind") != x.get("kind")))[:3]
+        parts.append(guide_cards(others, depth, "Read next"))
+        meta = (f'<p class="g-meta"><span class="g-kind g-{esc(x.get("kind", "guide"))}">{KIND_LABEL.get(x.get("kind"), "Guide")}</span> '
+                f'Updated {esc(x.get("date", ""))} · {read_min(x)} min read</p>')
+        head = page_head(depth, crumbs, esc(x["title"]), esc(x.get("desc", "")), extra=meta, ic="book")
+        art_schema = {"@context": "https://schema.org", "@type": "Article", "headline": x["title"][:110],
+                      "description": x.get("desc", ""), "datePublished": x.get("date"), "dateModified": x.get("date"),
+                      "image": f"{BASE}/assets/og.png", "inLanguage": "en",
+                      "author": {"@type": "Organization", "name": NAME, "url": absurl("")},
+                      "publisher": {"@type": "Organization", "name": NAME, "logo": {"@type": "ImageObject", "url": f"{BASE}/assets/icon.png"}},
+                      "mainEntityOfPage": absurl(p), "wordCount": art_words(x)}
+        schemas = [breadcrumbs(crumbs), art_schema] + ([faq_schema(faqs)] if faqs else [])
+        title = x["title"] if len(x["title"]) > 50 else f'{x["title"]} | {NAME}'
+        write(p, layout(p, title, x.get("desc", ""), '<article class="g-art">' + "".join(parts) + "</article>",
+                        schemas, og_type="article", head=head))
 
 
 def build_random_test():
@@ -734,6 +865,7 @@ def build_machine_files():
         pages = max(1, (len(MCQS[s["slug"]]) + PER_PAGE - 1) // PER_PAGE)
         urls += [page_path(s["slug"], p) for p in range(1, pages + 1)]
     urls += [f"tests/{t['slug']}/" for t in TESTS]
+    urls += ["guides/"] + [f"guides/{x['slug']}/" for x in ARTICLES]
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     sm += [f"<url><loc>{absurl(u)}</loc><lastmod>{TODAY}</lastmod></url>" for u in urls]
     sm.append("</urlset>")
@@ -753,6 +885,9 @@ def build_machine_files():
     lines += ["", "## Test guides"]
     lines += [f"- [{t['short']} – {t['name']}]({absurl('tests/' + t['slug'] + '/')}): test pattern, subjects and practice MCQs"
               for t in TESTS]
+    if ARTICLES:
+        lines += ["", "## Preparation guides"]
+        lines += [f"- [{x['title']}]({absurl('guides/' + x['slug'] + '/')}): {x.get('desc', '')}" for x in ARTICLES[:40]]
     lines += ["", "## Tools", f"- [Timed 20-question test]({absurl('random-test/')})"]
     (DIST / "llms.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     # app install (PWA): manifest + service worker
@@ -789,6 +924,7 @@ def main():
     build_random_test()
     build_mistakes()
     build_daily()
+    build_guides()
     build_static()
     build_404()
     build_machine_files()

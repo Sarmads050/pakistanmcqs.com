@@ -5,7 +5,12 @@ on:
     - cron: "17 3 * * *"   # every day at 03:17 UTC = 08:17 Pakistan time
   push:
     branches: [main]
-  workflow_dispatch: {}      # lets you run it by hand from the Actions tab
+  workflow_dispatch:         # lets you run it by hand from the Actions tab
+    inputs:
+      article:
+        description: "Write an article now: test, guide or jobs (leave empty for the normal schedule)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -34,17 +39,41 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python scripts/auto_post.py
 
+      - name: Write a new guide article (Monday, Wednesday and Friday)
+        if: github.event_name != 'push'
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FORCE_ARTICLE: ${{ github.event.inputs.article }}
+        run: python scripts/write_article.py
+
       - name: Save new MCQs to the repository
         if: github.event_name != 'push'
         run: |
           git config user.name "mcq-bot"
           git config user.email "mcq-bot@users.noreply.github.com"
-          git add data/mcqs data/topics.json
-          git diff --cached --quiet || git commit -m "Add daily MCQs $(date -u +%F)"
+          git add data/mcqs data/topics.json data/articles data/article_topics.json
+          git diff --cached --quiet || git commit -m "Add daily MCQs and guides $(date -u +%F)"
           git push
 
       - name: Build website
         run: python build.py
+
+      - name: Keep made reels between runs
+        uses: actions/cache@v4
+        with:
+          path: .reels-cache
+          key: reels-${{ github.run_id }}
+          restore-keys: reels-
+
+      - name: Make Instagram reels (last 7 days)
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          pip install --quiet pillow
+          python scripts/make_reels.py
 
       - uses: actions/upload-pages-artifact@v3
         with:
