@@ -11,6 +11,21 @@
 
   // ---- practice MCQs (tap an option to check) ----
   var right = 0, wrong = 0;
+  // saved progress (only in this browser)
+  var KEY = "pm_progress";
+  function getP() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function saveAnswer(id, ok) {
+    try { var p = getP(); p[id] = ok ? 1 : 0; localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) {}
+  }
+  var box = document.getElementById("progress");
+  if (box) {
+    var p = getP(), ids = Object.keys(p), ok = ids.filter(function (k) { return p[k]; }).length;
+    if (ids.length) {
+      box.hidden = false;
+      box.innerHTML = "📈 <b>Your progress:</b> you have solved <b>" + ids.length + "</b> MCQs, <b>" +
+        Math.round(ok / ids.length * 100) + "%</b> correct. Keep going!";
+    }
+  }
   function updateScore() {
     document.querySelectorAll(".sc-right").forEach(function (e) { e.textContent = right; });
     document.querySelectorAll(".sc-wrong").forEach(function (e) { e.textContent = wrong; });
@@ -26,6 +41,7 @@
     all.forEach(function (b) { b.disabled = true; });
     all[a].classList.add("right");
     if (i === a) { right++; } else { opt.classList.add("wrong"); wrong++; }
+    if (card.dataset.id) saveAnswer(card.dataset.id, i === a);
     var d = card.querySelector(".ans");
     if (d) d.open = true;
     updateScore();
@@ -77,6 +93,8 @@
   var rt = document.getElementById("rt");
   if (rt) {
     var go = document.getElementById("rt-go");
+    var want = location.hash.slice(1), sel = document.getElementById("rt-subj");
+    if (want && sel.querySelector('option[value="' + want.replace(/[^a-z-]/g, "") + '"]')) sel.value = want;
     go.addEventListener("click", function () {
       var subj = document.getElementById("rt-subj").value;
       load(rt.dataset.src).then(function (d) { startTest(d, subj); });

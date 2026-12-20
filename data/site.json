@@ -1,6 +1,6 @@
 {
   "site_name": "Pakistan MCQs",
-  "site_url": "https://pakistanmcqs.com",
+  "site_url": "https://sarmads050.github.io/pakistanmcqs.com",
   "tagline": "Free MCQs with explanations for NTS, PPSC, FPSC, KPPSC, SPSC, BPSC & ETEA tests",
   "language": "en",
   "adsense_client": "",
@@ -8,12 +8,54 @@
   "instagram": "",
   "per_page": 25,
   "subjects": [
-    {"slug": "pakistan-studies", "name": "Pakistan Studies", "icon": "🇵🇰", "desc": "Pakistan Movement, constitutions, geography, national symbols and important dates — the most repeated area in PPSC, FPSC and NTS papers."},
-    {"slug": "general-knowledge", "name": "General Knowledge", "icon": "🌍", "desc": "World capitals, currencies, international organizations, oceans, rivers and famous firsts asked in every competitive test."},
-    {"slug": "islamiat", "name": "Islamiat", "icon": "🕌", "desc": "Quran, Seerah, battles, caliphs and pillars of Islam — compulsory part of almost every job test in Pakistan."},
-    {"slug": "everyday-science", "name": "Everyday Science", "icon": "🔬", "desc": "Physics, chemistry, biology and space basics in simple words, as asked in PPSC, FPSC and NTS tests."},
-    {"slug": "english", "name": "English", "icon": "📝", "desc": "Synonyms, antonyms, grammar, idioms, spelling and one-word substitutes for every test pattern."},
-    {"slug": "computer", "name": "Computer & IT", "icon": "💻", "desc": "Computer basics, MS Office, shortcuts, internet and networking for clerk, data entry, computer operator and MIS posts."},
-    {"slug": "math-reasoning", "name": "Math & Reasoning", "icon": "🧮", "desc": "Percentage, ratio, average, interest, series and analytical reasoning with easy pen-and-paper methods."}
-  ]
+    {
+      "slug": "pakistan-studies",
+      "name": "Pakistan Studies",
+      "icon": "🇵🇰",
+      "desc": "Pakistan Movement, constitutions, geography, national symbols and important dates — the most repeated area in PPSC, FPSC and NTS papers."
+    },
+    {
+      "slug": "general-knowledge",
+      "name": "General Knowledge",
+      "icon": "🌍",
+      "desc": "World capitals, currencies, international organizations, oceans, rivers and famous firsts asked in every competitive test."
+    },
+    {
+      "slug": "islamiat",
+      "name": "Islamiat",
+      "icon": "🕌",
+      "desc": "Quran, Seerah, battles, caliphs and pillars of Islam — compulsory part of almost every job test in Pakistan."
+    },
+    {
+      "slug": "everyday-science",
+      "name": "Everyday Science",
+      "icon": "🔬",
+      "desc": "Physics, chemistry, biology and space basics in simple words, as asked in PPSC, FPSC and NTS tests."
+    },
+    {
+      "slug": "english",
+      "name": "English",
+      "icon": "📝",
+      "desc": "Synonyms, antonyms, grammar, idioms, spelling and one-word substitutes for every test pattern."
+    },
+    {
+      "slug": "computer",
+      "name": "Computer & IT",
+      "icon": "💻",
+      "desc": "Computer basics, MS Office, shortcuts, internet and networking for clerk, data entry, computer operator and MIS posts."
+    },
+    {
+      "slug": "urdu",
+      "name": "Urdu",
+      "icon": "✒️",
+      "desc": "Famous Urdu poets, writers, novels, poetry collections and their titles — a regular part of PPSC, FPSC and teacher tests."
+    },
+    {
+      "slug": "math-reasoning",
+      "name": "Math & Reasoning",
+      "icon": "🧮",
+      "desc": "Percentage, ratio, average, interest, series and analytical reasoning with easy pen-and-paper methods."
+    }
+  ],
+  "google_site_verification": ""
 }

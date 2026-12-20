@@ -1,7 +1,10 @@
 # Pakistan MCQs: MCQ website (Pakistani job aur entry tests ke liye)
 
 ## Is mein kya hai
-- **183 original MCQs** (7 subjects). Har sawal ke saath jawab aur aasaan wazahat hai.
+- **210 original MCQs** (8 subjects, Urdu bhi shamil), aur roz 10 naye AI MCQs. Har sawal ke saath jawab aur aasaan wazahat hai.
+- **Daily MCQs page:** roz ke naye sawal tareekh ke saath.
+- **Progress:** visitor ka score uske apne browser mein yaad rehta hai.
+- **Share image** (`assets/og.png`): WhatsApp ya Facebook par link share karne par yeh tasveer nazar aati hai.
 - **10 test guide pages:** NTS, PPSC, FPSC, KPPSC, SPSC, BPSC, ETEA, OTS, PTS aur ETC (HEC).
 - **Timed test:** 20 sawal aur 20 minute, aakhir mein score aur har sawal ki wazahat.
 - **Search box:** koi bhi sawal dhoondein.
@@ -26,7 +29,8 @@
 2. Repository mein jayein: **Settings → Pages → Source: "GitHub Actions"**.
 3. **Gemini key:** [aistudio.google.com](https://aistudio.google.com) se free API key banayein. Phir GitHub mein **Settings → Secrets and variables → Actions → New secret** par jayein. Naam `GEMINI_API_KEY` rakhein aur key paste kar dein.
 4. **Domain** `pakistanmcqs.com` khareedein, aur GitHub Pages mein custom domain laga dein.
-5. `data/site.json` mein `site_url` ki jagah apna domain likhein, aur `contact_email` bhi bharein.
+5. Domain lene ke baad `data/site.json` mein `site_url` ko `https://pakistanmcqs.com` kar dein. Abhi yeh `https://sarmads050.github.io/pakistanmcqs.com` hai. `contact_email` bhi bhar dein.
+   - Google Search Console ka code mile to usay `google_site_verification` mein daal dein.
 6. Jab website par 30 se 50 din ka content ho jaye, to **Google Search Console** mein sitemap submit karein, phir **AdSense** ke liye apply karein.
 7. AdSense approve ho jaye to `adsense_client` mein apna code daal dein (jaise `ca-pub-123...`). Ads aur `ads.txt` file khud ban jayenge.
 

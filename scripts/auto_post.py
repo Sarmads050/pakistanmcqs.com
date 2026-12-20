@@ -38,6 +38,7 @@ TOPICS = {
     "everyday-science": "human body, vitamins and diseases, physics units and laws, chemistry basics, space and planets, inventions and discoveries, environment",
     "english": "synonyms, antonyms, correct spelling, tenses, prepositions, articles, active/passive voice, idioms and phrases, one-word substitutes, subject-verb agreement",
     "computer": "computer basics, hardware and software, MS Word, MS Excel, MS PowerPoint, shortcuts, internet, networking, operating systems, data units, cyber security basics, databases (MIS)",
+    "urdu": "famous Urdu poets and prose writers, their real names and pen names, titles (alqabat), poetry collections, novels, short stories, autobiographies, literary movements (Aligarh Movement, Progressive Writers), Urdu language history",
     "math-reasoning": "percentage, ratio, average, profit and loss, simple interest, time and work, speed-distance-time, number series, coding-decoding, odd one out, basic geometry",
 }
 

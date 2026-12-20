@@ -116,3 +116,5 @@ h2{font-size:1.3rem;margin:1.6em 0 .6em}
 
 .foot{background:var(--card);border-top:1px solid var(--line);padding:18px 0;margin-top:30px;font-size:.92rem}
 .foot .links a{margin:0 2px}
+.progress-box{background:var(--green-l);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:16px 0 0}
+h2 .small{font-weight:500;margin-left:6px}

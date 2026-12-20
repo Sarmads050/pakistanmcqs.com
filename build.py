@@ -39,7 +39,7 @@ def load_mcqs():
         for i, m in enumerate(items, 1):
             m["n"] = i
             m["subject"] = s["slug"]
-            m.setdefault("added", "2026-12-20")
+            m.setdefault("added", "")   # empty = part of the starting set
         out[s["slug"]] = items
     return out
 
@@ -109,6 +109,9 @@ def layout(path, title, desc, body, schemas=(), og_type="website"):
     if SITE.get("instagram"):
         insta = f' · <a href="{esc(SITE["instagram"])}" rel="noopener" target="_blank">Instagram</a>'
     schema_html = "\n".join(ld(s) for s in schemas)
+    verify = ""
+    if SITE.get("google_site_verification"):
+        verify = f'<meta name="google-site-verification" content="{esc(SITE["google_site_verification"])}">'
     return f"""<!DOCTYPE html>
 <html lang="{SITE.get('language', 'en')}">
 <head>
@@ -124,7 +127,13 @@ def layout(path, title, desc, body, schemas=(), og_type="website"):
 <meta property="og:title" content="{esc(title)}">
 <meta property="og:description" content="{esc(desc)}">
 <meta property="og:url" content="{canonical}">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="{BASE}/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{BASE}/assets/og.png">
+<link rel="apple-touch-icon" href="{a('assets/icon.png')}">
+{verify}
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✅</text></svg>">
 <link rel="stylesheet" href="{a('assets/style.css')}">
 {adsense}
@@ -138,6 +147,7 @@ def layout(path, title, desc, body, schemas=(), og_type="website"):
     <button class="menu-btn" aria-expanded="false" aria-controls="menu">☰ Menu</button>
     <nav id="menu" class="menu" aria-label="Main">
       {nav_subjects}
+      <a href="{a('daily-mcqs/')}">Daily MCQs</a>
       <a href="{a('tests/')}">Tests</a>
       <a class="cta" href="{a('random-test/')}">Take a Test</a>
     </nav>
@@ -287,12 +297,12 @@ def build_subject_pages():
             body = f"""{crumb_html(depth, crumbs)}
 <h1>{s['icon']} {esc(s['name'])} MCQs{esc(suffix)}</h1>
 <p class="lead">{esc(s['desc'])} Tap an option to check your answer. Every question has a short explanation so you learn the reason, not just the answer.</p>
-<p class="meta">Questions {first}–{last} of {len(items)} · Updated {TODAY}</p>
+<p class="meta">Questions {first}–{last} of {len(items)} · Updated {TODAY} · <a href="{link(depth, 'random-test/')}#{s['slug']}">Timed {esc(s['name'])} test</a></p>
 {SCOREBAR}
 {"".join(body_parts)}
 {pager}
 <section class="more"><h2>Practice other subjects</h2><div class="chips">{others}</div>
-<p><a class="btn" href="{link(depth, 'random-test/')}">Take a timed 20-question test →</a></p></section>"""
+<p><a class="btn" href="{link(depth, 'random-test/')}#{s['slug']}">Take a timed {esc(s['name'])} test →</a></p></section>"""
             write(path, layout(path, title, desc, body,
                                [breadcrumbs(crumbs), quiz_schema(chunk, f"{s['name']} MCQs{suffix}", path)]))
 
@@ -399,18 +409,48 @@ def build_home():
 <input id="q" type="search" placeholder="Search MCQs… e.g. Lahore Resolution, Excel, synonym" autocomplete="off" data-src="{link(depth, 'assets/all.json')}" data-base="{link(depth, '')}">
 <div id="results" class="results"></div></form>
 </section>
+<div id="progress" class="progress-box" hidden></div>
 <h2>Practice by subject</h2>
 <div class="grid">{subj_cards}</div>
 <h2>Prepare for your test</h2>
 <div class="chips">{test_chips}</div>
 {ad_slot()}
-<h2>Latest MCQs</h2>
+<h2>Latest MCQs <a class="small" href="{link(depth, 'daily-mcqs/')}">See all daily MCQs →</a></h2>
 {SCOREBAR}
 {"".join(mcq_html(m, depth, show_subject=True, heading="h3") for m in latest)}
 {faq_html(faqs)}"""
     write("", layout("", f"{NAME} – Free MCQs with Answers for NTS, PPSC, FPSC & ETEA Tests",
                      f"Free MCQs with answers and simple explanations for Pakistani job and entry tests: NTS, PPSC, FPSC, KPPSC, SPSC, BPSC, ETEA. Pakistan Studies, GK, Islamiat, English, Computer, Math.",
                      body, [site_schema, org_schema, faq_schema(faqs)]))
+
+
+def build_daily():
+    path = "daily-mcqs/"
+    depth = 1
+    crumbs = [("Home", ""), ("Daily MCQs", path)]
+    by_date = {}
+    for m in ALL:
+        if m["added"]:
+            by_date.setdefault(m["added"], []).append(m)
+    days = sorted(by_date, reverse=True)[:7]
+    parts = []
+    shown = []
+    for d in days:
+        items = by_date[d][:40]
+        shown += items
+        parts.append(f'<h2>MCQs added on {esc(d)} <span class="count">{len(by_date[d])}</span></h2>')
+        parts.append("".join(mcq_html(m, depth, show_subject=True, heading="h3") for m in items))
+    if not parts:
+        parts.append("<p>New MCQs will appear here soon. Meanwhile, practice by subject.</p>")
+    body = f"""{crumb_html(depth, crumbs)}
+<h1>Daily MCQs – New Questions Every Day</h1>
+<p class="lead">New MCQs are added every day in a different subject. Bookmark this page and practice the newest questions daily — 10 minutes a day makes a big difference before your test.</p>
+{SCOREBAR}
+{"".join(parts)}
+<p><a class="btn" href="{link(depth, 'random-test/')}">Take a timed 20-question test →</a></p>"""
+    write(path, layout(path, f"Daily MCQs – New Questions Every Day | {NAME}",
+                       "Practice the newest MCQs added daily for PPSC, FPSC, NTS, KPPSC, SPSC, BPSC and ETEA tests, with answers and easy explanations.",
+                       body, [breadcrumbs(crumbs), quiz_schema(shown[:30], "Daily MCQs", path)]))
 
 
 def build_random_test():
@@ -488,7 +528,7 @@ def build_machine_files():
                                                          "per_page": PER_PAGE, "mcqs": data},
                                                         ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     # sitemap
-    urls = ["", "subjects/", "tests/", "random-test/", "about/", "contact/", "privacy-policy/", "terms/", "disclaimer/"]
+    urls = ["", "subjects/", "tests/", "random-test/", "daily-mcqs/", "about/", "contact/", "privacy-policy/", "terms/", "disclaimer/"]
     for s in SUBJECTS:
         pages = max(1, (len(MCQS[s["slug"]]) + PER_PAGE - 1) // PER_PAGE)
         urls += [page_path(s["slug"], p) for p in range(1, pages + 1)]
@@ -516,7 +556,7 @@ def build_machine_files():
     (DIST / "llms.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     # CNAME tells GitHub Pages which custom domain to use
     host = BASE.split("://", 1)[-1]
-    if "example.com" not in host:
+    if "example.com" not in host and "github.io" not in host:
         (DIST / "CNAME").write_text(host + "\n", encoding="utf-8")
     # ads.txt
     if SITE.get("adsense_client"):
@@ -534,6 +574,7 @@ def main():
     build_subject_pages()
     build_tests()
     build_random_test()
+    build_daily()
     build_static()
     build_404()
     build_machine_files()
