@@ -235,3 +235,5 @@ main.wrap{padding-top:26px;padding-bottom:50px}
   .pagehead .lead{font-size:1rem}
 }
 main>h2:first-child,.prose>p:first-child{margin-top:.2em}
+.pp{display:inline-flex;align-items:center;gap:5px;font-size:.75rem;font-weight:700;color:#8a5a00;background:#fff4dc;border:1px solid #f6dca0;padding:2px 10px;border-radius:99px;margin:0 0 4px 4px}
+@media (prefers-color-scheme:dark){.pp{color:#f4c46a;background:#3a2c10;border-color:#5a4418}}

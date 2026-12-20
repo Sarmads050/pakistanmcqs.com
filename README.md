@@ -1,7 +1,7 @@
 # Pakistan MCQs: MCQ website (Pakistani job aur entry tests ke liye)
 
 ## Is mein kya hai
-- **210 original MCQs** (8 subjects, Urdu bhi shamil), aur roz 10 naye AI MCQs. Har sawal ke saath jawab aur aasaan wazahat hai.
+- **210 original MCQs** (8 subjects, Urdu bhi shamil), aur roz ~12 naye MCQs (2 subjects). Har sawal ke saath jawab aur aasaan wazahat hai.
 - **Daily MCQs page:** roz ke naye sawal tareekh ke saath.
 - **Progress:** visitor ka score uske apne browser mein yaad rehta hai.
 - **Share image** (`assets/og.png`): WhatsApp ya Facebook par link share karne par yeh tasveer nazar aati hai.
@@ -11,7 +11,13 @@
 - **SEO:** har page ka title aur description, sitemap.xml, robots.txt, canonical links, aur structured data (Quiz, FAQ, Breadcrumb).
 - **AI SEO:** AI search engines (ChatGPT, Perplexity, Google AI) ko allow kiya gaya hai, `llms.txt` file hai, aur jawab saaf aur seedhe likhe gaye hain.
 - **Mobile friendly** hai, aur phone ki dark mode mein bhi theek dikhti hai.
-- **Auto posting:** har roz 10 naye MCQs khud add hote hain, aur har sawal AI se do baar check hota hai.
+- **Auto posting (past paper system):** har roz ~12 naye MCQs khud add hote hain:
+  1. `data/topics.json` mein woh topics hain jo past papers mein baar baar aate hain. Jo topic sab se kam cover hua ho, woh pehle chunta hai.
+  2. Gemini Google Search se PPSC, FPSC, NTS waghera ke past papers dhoond kar sirf **facts** nikalta hai (kisi website ke alfaaz nahi).
+  3. Un facts par apne alfaaz mein naye sawal banata hai (rephrase).
+  4. Har sawal dobara bina jawab dekhe hal karta hai (Google Search ke saath). Jawab na mile to sawal hata deta hai. Milte-julte sawal bhi hat jaate hain.
+  5. Har Sunday naye "baar baar aane wale" topics dhoond kar list mein add karta hai.
+  6. Aise sawalon par website par "Past paper topic" ka label lagta hai.
 - AdSense ke liye zaroori pages bhi hain: About, Contact, Privacy Policy, Terms aur Disclaimer.
 
 ## Files

@@ -235,10 +235,11 @@ def mcq_html(m, depth, show_subject=False, heading="h2"):
     if show_subject:
         s = SUBJ[m["subject"]]
         sub = f'<a class="tag" href="{link(depth, page_path(s["slug"], mcq_page(m)))}#q{m["n"]}">{esc(s["name"])}</a>'
+    pp = f'<span class="pp" title="{esc(m["t"])}">{icon("test", "ico sm")} Past paper topic</span>' if m.get("t") else ""
     correct = f'{LETTERS[m["a"]]}. {esc(m["o"][m["a"]])}'
     qid = f'{m["subject"]}-{m["n"]}'
     return f"""<article class="mcq" id="q{m['n']}" data-a="{m['a']}" data-id="{qid}">
-<{heading} class="q"><span class="num">Q{m['n']}.</span> {esc(m['q'])}</{heading}>{sub}
+<{heading} class="q"><span class="num">Q{m['n']}.</span> {esc(m['q'])}</{heading}>{sub}{pp}
 <ol class="opts">{opts}</ol>
 <details class="ans"><summary>Show answer &amp; explanation</summary>
 <p class="right">✔ Correct answer: <strong>{correct}</strong></p>
