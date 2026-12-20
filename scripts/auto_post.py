@@ -122,6 +122,10 @@ def call_gemini(prompt, temperature=0.8):
                 attempt += 1
                 time.sleep(20 * attempt)
                 continue
+            # still busy after 3 tries -> try another model
+            if e.code in (500, 502, 503, 504) and next_model(""):
+                attempt = 0
+                continue
             print("Gemini error:", e.code, msg)
             raise
         except (KeyError, IndexError, json.JSONDecodeError):

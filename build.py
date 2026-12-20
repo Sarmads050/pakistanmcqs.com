@@ -472,8 +472,8 @@ def build_static():
 
 
 def build_404():
-    body = ("<h1>Page not found</h1><p>Sorry, this page does not exist. Try the <a href=\"/\">home page</a> "
-            "or start a <a href=\"/random-test/\">practice test</a>.</p>")
+    body = (f"<h1>Page not found</h1><p>Sorry, this page does not exist. Try the <a href=\"{BASE}/\">home page</a> "
+            f"or start a <a href=\"{BASE}/random-test/\">practice test</a>.</p>")
     (DIST / "404.html").write_text(layout("404.html", f"Page not found | {NAME}", "Page not found.", body)
                                    .replace('<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">',
                                             '<meta name="robots" content="noindex">'), encoding="utf-8")
