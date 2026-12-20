@@ -46,3 +46,21 @@ python3 build.py
 python3 -m http.server -d dist 8000
 ```
 Phir browser mein `http://localhost:8000` kholein.
+
+## AdSense kaise on karein (jab approval mil jaye)
+
+`data/site.json` mein sirf 2 cheezen likhni hain:
+
+- `"adsense_client": "ca-pub-XXXXXXXXXXXXXXXX"` — AdSense ki publisher ID
+- `"adsense_slot": "1234567890"` — AdSense mein banaya hua ek "Display ad" unit ka number
+
+Phir push karo. Website khud ye sab kar degi: har page par AdSense script, `ads.txt` file, aur ad ki jagahen.
+
+Ads sirf content ke beech aati hain:
+- subject page par 5th aur 15th MCQ ke baad, aur page ke aakhir mein
+- test ke dauran koi ad nahi, sirf result ke baad
+- koi pop-up ya chipakne wala (sticky) ad nahi
+
+AdSense dashboard mein Auto ads ke "Anchor" aur "Vignette" (full screen) ads OFF rakhna, taake students tang na hon.
+
+Bina asli ID ke ad ki jagahen dekhne ke liye: `python3 build.py --ads-demo`

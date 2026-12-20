@@ -190,7 +190,6 @@ h2 .small{font-weight:500;margin-left:6px}
 .faq summary::after{content:"+";color:var(--green);font-size:1.3rem;line-height:1;font-weight:700}
 .faq details[open] summary::after{content:"–"}
 .faq details p{color:var(--muted);margin:.6em 0 0}
-.ad{margin:18px 0;min-height:100px}
 .progress-box{background:var(--green-l);border:1px solid var(--green-m);border-radius:14px;padding:13px 16px;margin:18px 0 0;font-weight:600}
 .progress-box:empty{display:none}
 
@@ -511,3 +510,13 @@ main>h2:first-child,.prose>p:first-child{margin-top:.2em}
 .day-sub a{display:inline-flex;align-items:center;gap:6px;color:var(--green);text-decoration:none}
 .day-sub a:hover{text-decoration:underline}
 @media (prefers-color-scheme:dark){.day-sub a{color:#62d798}}
+/* ---------- ads: calm boxes between content, space kept so the page never jumps ---------- */
+.ad{margin:22px auto;padding:8px 0 10px;min-height:120px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);text-align:center;clear:both;max-width:100%;overflow:hidden}
+.ad-label{display:block;font-size:.66rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.ad ins{min-height:100px}
+.ad-demo{height:250px;display:grid;place-items:center;background:repeating-linear-gradient(45deg,var(--line),var(--line) 10px,var(--card) 10px,var(--card) 20px);border-radius:10px;color:var(--muted);font-weight:700}
+@media (min-width:861px){.ad-demo{height:100px}}
+@media (max-width:860px){.ad{min-height:270px}}
+/* if Google has no ad to show, the empty box is removed */
+.ad:has(ins[data-ad-status="unfilled"]){display:none}
+.rt-ad{max-width:880px}

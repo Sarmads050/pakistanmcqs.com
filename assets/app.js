@@ -408,6 +408,16 @@
               return '<li><button type="button" class="opt' + cls + '" disabled><b>' + L[j] + "</b> " + esc(o) + "</button></li>";
             }).join("") + "</ol><p class=\"exp\"><b>Explanation:</b> " + esc(m.e) + "</p></article>";
         }).join("") + '<p class="filter-empty" hidden>Nothing here. Well done!</p></div>';
+      // one calm ad between the score and the answer review (never during the test)
+      if (rt.dataset.adSlot || rt.dataset.adDemo) {
+        var ad = document.createElement("aside");
+        ad.className = "ad"; ad.setAttribute("aria-label", "Advertisement");
+        ad.innerHTML = '<span class="ad-label">Advertisement</span>' + (rt.dataset.adDemo ? '<div class="ad-demo">Ad space</div>' :
+          '<ins class="adsbygoogle" style="display:block" data-ad-client="' + esc(rt.dataset.adClient) + '" data-ad-slot="' + esc(rt.dataset.adSlot) +
+          '" data-ad-format="auto" data-full-width-responsive="true"></ins>');
+        rt.querySelector(".result").after(ad);
+        if (!rt.dataset.adDemo) { try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {} }
+      }
       rt.querySelectorAll("[data-r]").forEach(function (b) {
         b.onclick = function () {
           var r = b.dataset.r, shown = 0;

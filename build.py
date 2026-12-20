@@ -141,9 +141,10 @@ def layout(path, title, desc, body, schemas=(), og_type="website", head=""):
     a = lambda p: link(depth, p)
     canonical = absurl(path)
     adsense = ""
-    if SITE.get("adsense_client"):
-        adsense = (f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='
-                   f'{esc(SITE["adsense_client"])}" crossorigin="anonymous"></script>')
+    if AD_CLIENT:
+        adsense = (f'<meta name="google-adsense-account" content="{esc(AD_CLIENT)}">'
+                   f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='
+                   f'{esc(AD_CLIENT)}" crossorigin="anonymous"></script>')
     nav_subjects = "".join(f'<a href="{a(page_path(s["slug"], 1))}">{esc(s["name"])}</a>' for s in SUBJECTS)
     insta = ""
     if SITE.get("instagram"):
@@ -308,12 +309,28 @@ def faq_html(faqs):
     ) + "</section>"
 
 
-def ad_slot():
-    if not SITE.get("adsense_client"):
+ADS_DEMO = "--ads-demo" in sys.argv   # local check only: shows grey boxes where ads will go
+AD_CLIENT = SITE.get("adsense_client", "").strip()
+AD_SLOT = SITE.get("adsense_slot", "").strip()
+
+
+def ads_on():
+    return ADS_DEMO or bool(AD_CLIENT and AD_SLOT)
+
+
+def ad_slot(kind="in-feed"):
+    """One calm ad box. Ads only go BETWEEN content (never on top of a question,
+    never inside a running test, never sticky or pop-up), and the box keeps its
+    space so the page does not jump while the ad loads."""
+    if not ads_on():
         return ""
-    return (f'<div class="ad"><ins class="adsbygoogle" style="display:block" data-ad-client="{esc(SITE["adsense_client"])}" '
-            'data-ad-format="auto" data-full-width-responsive="true"></ins>'
-            '<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script></div>')
+    if ADS_DEMO and not (AD_CLIENT and AD_SLOT):
+        inner = '<div class="ad-demo">Ad space</div>'
+    else:
+        inner = (f'<ins class="adsbygoogle" style="display:block" data-ad-client="{esc(AD_CLIENT)}" '
+                 f'data-ad-slot="{esc(AD_SLOT)}" data-ad-format="auto" data-full-width-responsive="true"></ins>'
+                 '<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>')
+    return f'<aside class="ad ad-{kind}" aria-label="Advertisement"><span class="ad-label">Advertisement</span>{inner}</aside>'
 
 
 CUR = ' aria-current="page"'
@@ -354,7 +371,7 @@ def build_subject_pages():
             body_parts = []
             for i, m in enumerate(chunk):
                 body_parts.append(mcq_html(m, depth))
-                if i == 9:
+                if (i == 4 and len(chunk) > 8) or (i == 14 and len(chunk) > 18):
                     body_parts.append(ad_slot())
             tabs = "".join(
                 f'<a class="stab{" on" if o["slug"] == s["slug"] else ""}" href="{link(depth, page_path(o["slug"], 1))}"'
@@ -399,6 +416,7 @@ def build_subject_pages():
 </div>
 {pager}
 <section class="next-step"><h2>Finished this page?</h2><p class="ns-btns">{nxt}</p></section>
+{ad_slot("end")}
 <section class="more"><h2>Practice other subjects</h2><div class="other-subjects">{others}</div></section>"""
             write(path, layout(path, title, desc, body, head=head, schemas=
                                [breadcrumbs(crumbs), quiz_schema(chunk, f"{s['name']} MCQs{suffix}", path)]))
@@ -415,7 +433,8 @@ def build_subjects_index():
     crumbs = [("Home", ""), ("Subjects", path)]
     head = page_head(depth, crumbs, "All Subjects", "Choose a subject and start practicing. All MCQs come with answers and simple explanations.")
     body = f"""
-<div class="grid">{cards}</div>"""
+<div class="grid">{cards}</div>
+{ad_slot("end")}"""
     write(path, layout(path, f"All Subjects – MCQs with Answers | {NAME}",
                        "Practice MCQs subject-wise: Pakistan Studies, General Knowledge, Islamiat, Everyday Science, English, Computer and Math.",
                        body, [breadcrumbs(crumbs)], head=head))
@@ -463,10 +482,12 @@ def build_tests():
         body = f"""<h2>About {esc(t['short'])}</h2><p>{esc(t['about'])}</p>
 <h2>{esc(t['short'])} test pattern</h2><p>{esc(t['pattern'])}</p>
 <h2>Subjects to prepare</h2><div class="chips">{subj_links}</div>
+{ad_slot()}
 <h2>{esc(t['short'])} practice MCQs</h2>
 {SCOREBAR}
 {"".join(mcq_html(m, depth, show_subject=True, heading="h3") for m in sample)}
 <p><a class="btn" href="{link(depth, 'random-test/')}#{t['slug']}">Take a timed {esc(t['short'])} mock test (20 MCQs) →</a></p>
+{ad_slot("end")}
 {faq_html(faqs)}
 <p class="small">{esc(NAME)} is an independent study website and is not affiliated with {esc(t['name'])}. Please confirm dates and syllabus from the official website or advertisement.</p>"""
         write(path, layout(path, f"{t['short']} Test Preparation: MCQs, Pattern & Syllabus | {NAME}",
@@ -538,6 +559,7 @@ def build_home():
 <h2>Latest MCQs <a class="small" href="{link(depth, 'daily-mcqs/')}">See all daily MCQs →</a></h2>
 {SCOREBAR}
 {"".join(mcq_html(m, depth, show_subject=True, heading="h3") for m in latest)}
+{ad_slot("end")}
 {faq_html(faqs)}"""
     write("", layout("", f"{NAME} – Free MCQs with Answers for NTS, PPSC, FPSC & ETEA Tests",
                      f"Free MCQs with answers and simple explanations for Pakistani job and entry tests: NTS, PPSC, FPSC, KPPSC, SPSC, BPSC, ETEA. Pakistan Studies, GK, Islamiat, English, Computer, Math.",
@@ -555,6 +577,7 @@ def build_daily():
     days = sorted(by_date, reverse=True)[:7]
     parts = []
     shown = []
+    n_groups = 0
     for d in days:
         items = by_date[d][:40]
         shown += items
@@ -566,6 +589,9 @@ def build_daily():
             parts.append(f'<h3 class="day-sub"><a href="{link(depth, "subjects/" + sub["slug"] + "/")}">'
                          f'{icon(sub["slug"], "ico sm")} {esc(sub["name"])}</a> <span class="count">{len(group)}</span></h3>')
             parts.append("".join(mcq_html(m, depth, heading="h4") for m in group))
+            n_groups += 1
+            if n_groups % 2 == 0 and n_groups <= 6:
+                parts.append(ad_slot())
     if not parts:
         parts.append("<p>New MCQs will appear here soon. Meanwhile, practice by subject.</p>")
     head = page_head(depth, crumbs, "Daily MCQs – New Questions Every Day",
@@ -593,12 +619,15 @@ def build_random_test():
         f'<button type="button" class="choice" data-mode="{s["slug"]}" aria-pressed="false">'
         f'<span class="ch-ic">{icon(s["slug"])}</span><span class="ch-t"><b>{esc(s["name"])}</b>'
         f'<small>{len(MCQS[s["slug"]])} MCQs</small></span></button>' for s in SUBJECTS)
+    ad_attrs = ""
+    if ads_on():
+        ad_attrs = f' data-ad-client="{esc(AD_CLIENT)}" data-ad-slot="{esc(AD_SLOT)}"' if (AD_CLIENT and AD_SLOT) else ' data-ad-demo="1"'
     head = page_head(depth, crumbs, "Free Timed Test &amp; Mock Tests",
                      "Practice like the real exam: choose your test, answer within time, then see your score, "
                      "your weak subject and the explanation of every question.", ic="clock")
     body = f"""
 <div id="rt-resume" class="resume" hidden></div>
-<div id="rt" class="rt" data-src="{link(depth, 'assets/all.json')}" data-site="{BASE}/">
+<div id="rt" class="rt" data-src="{link(depth, 'assets/all.json')}" data-site="{BASE}/"{ad_attrs}>
   <div class="rt-start">
     <h2 class="step"><span>1</span> Choose your test</h2>
     <p class="grp">Mock test for your exam <small>(questions mixed from that exam's subjects)</small></p>
@@ -619,6 +648,7 @@ def build_random_test():
   </div>
   <noscript><p>Please turn on JavaScript to take the timed test, or practice from the <a href="{link(depth, 'subjects/')}">subjects page</a>.</p></noscript>
 </div>"""
+    body += f'\n<div class="rt-ad">{ad_slot("end")}</div>'
     write(path, layout(path, f"Free Online Timed MCQ Test & Mock Tests (PPSC, FPSC, NTS) | {NAME}",
                        "Take a free online timed test or a mock test for PPSC, FPSC, NTS, KPPSC, SPSC, BPSC and ETEA. Choose 10 to 50 MCQs and see your score, weak subject and explanations.",
                        body, [breadcrumbs(crumbs)], head=head))
@@ -634,7 +664,8 @@ def build_mistakes():
     body = f"""<div id="mk" class="mk" data-src="{link(depth, 'assets/all.json')}" data-base="{link(depth, '')}">
 <p class="small">Loading your progress…</p>
 <noscript><p>Please turn on JavaScript to see your saved mistakes.</p></noscript>
-</div>"""
+</div>
+{ad_slot("end")}"""
     html_ = layout(path, f"My Mistakes & Progress | {NAME}", "Your saved wrong answers and progress.", body,
                    [breadcrumbs(crumbs)], head=head)
     write(path, html_.replace('<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">',
@@ -741,8 +772,8 @@ def build_machine_files():
     if "example.com" not in host and "github.io" not in host:
         (DIST / "CNAME").write_text(host + "\n", encoding="utf-8")
     # ads.txt
-    if SITE.get("adsense_client"):
-        pub = SITE["adsense_client"].replace("ca-", "")
+    if AD_CLIENT:
+        pub = AD_CLIENT.replace("ca-", "")
         (DIST / "ads.txt").write_text(f"google.com, {pub}, DIRECT, f08c47fec0942fa0\n", encoding="utf-8")
 
 
