@@ -46,6 +46,30 @@ def norm(s):
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
 
+def pick_model():
+    """Google retires old model names. If ours is gone, find a working 'flash' model automatically."""
+    global MODEL, URL
+    req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
+                                 headers={"x-goog-api-key": API_KEY})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        models = json.loads(r.read()).get("models", [])
+    names = [m["name"].split("/", 1)[-1] for m in models
+             if "generateContent" in m.get("supportedGenerationMethods", [])]
+    if MODEL in names:
+        return
+    def score(n):
+        # prefer stable (non-preview) flash models with the highest version number
+        nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", n)[:1]] or [0]
+        return ("flash" in n, "lite" not in n, "preview" not in n and "exp" not in n, nums[0], "latest" in n)
+    candidates = [n for n in names if n.startswith("gemini") and "flash" in n
+                  and not any(x in n for x in ("image", "tts", "audio", "live", "embedding", "thinking"))]
+    if not candidates:
+        raise RuntimeError("No usable Gemini model found. Available: " + ", ".join(names[:30]))
+    MODEL = max(candidates, key=score)
+    URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
+    print(f"Using Gemini model: {MODEL}")
+
+
 def call_gemini(prompt, temperature=0.8):
     body = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
@@ -64,6 +88,7 @@ def call_gemini(prompt, temperature=0.8):
             if e.code in (429, 500, 502, 503, 504) and attempt < 3:
                 time.sleep(20 * (attempt + 1))
                 continue
+            print("Gemini error:", e.code, e.read()[:500].decode("utf-8", "replace"))
             raise
         except (KeyError, IndexError, json.JSONDecodeError):
             if attempt < 3:
@@ -122,6 +147,7 @@ def main():
     if not API_KEY:
         print("GEMINI_API_KEY is not set. Skipping auto-post (site will still build).")
         return 0
+    pick_model()
     site = json.loads((DATA / "site.json").read_text(encoding="utf-8"))
     subjects = site["subjects"]
     today = date.today()

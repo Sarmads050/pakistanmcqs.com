@@ -28,6 +28,7 @@ jobs:
 
       - name: Add new MCQs (only on the daily schedule or a manual run)
         if: github.event_name != 'push'
+        continue-on-error: true   # if the AI fails one day, the website still deploys
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python scripts/auto_post.py
