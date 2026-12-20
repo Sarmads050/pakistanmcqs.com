@@ -146,6 +146,8 @@ Topics to cover: {topics}
 
 Write {n + 4} NEW multiple-choice questions on facts and skills that are often asked in past papers of these tests.
 Rules:
+- Write EVERYTHING (question, options and explanation) in simple English only, using English letters.
+  Never use Urdu or Arabic script. For Urdu/Islamic names and titles, write them in English letters (e.g. 'Bang-e-Dra', 'Surah Al-Kawthar').
 - Write every question in your OWN words. Do not copy from any website.
 - Only use well-established facts that will not change. No current affairs, no "current" office holders, no recent statistics.
 - Exactly 4 options. Exactly one option is clearly correct. Wrong options must be believable but clearly wrong.
@@ -174,7 +176,13 @@ def verify(items):
     return good
 
 
+NON_ENGLISH = re.compile("[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF\u0900-\u097F]")
+
+
 def valid(m):
+    text = " ".join([str(m.get("q", "")), str(m.get("e", ""))] + [str(o) for o in m.get("o", [])])
+    if NON_ENGLISH.search(text):   # website is English-only
+        return False
     return (isinstance(m, dict) and isinstance(m.get("q"), str) and len(m["q"]) > 8
             and isinstance(m.get("o"), list) and len(m["o"]) == 4
             and all(isinstance(o, str) and o.strip() for o in m["o"])
