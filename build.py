@@ -244,9 +244,12 @@ def mcq_html(m, depth, show_subject=False, heading="h2"):
         s = SUBJ[m["subject"]]
         sub = f'<a class="tag" href="{link(depth, page_path(s["slug"], mcq_page(m)))}#q{m["n"]}">{esc(s["name"])}</a>'
     pp = f'<span class="pp" title="{esc(m["t"])}">{icon("test", "ico sm")} Past paper topic</span>' if m.get("t") else ""
+    is_new = bool(m["added"]) and (date.fromisoformat(TODAY) - date.fromisoformat(m["added"])).days <= 6
+    if is_new:
+        pp = '<span class="newb">New</span>' + pp
     correct = f'{LETTERS[m["a"]]}. {esc(m["o"][m["a"]])}'
     qid = f'{m["subject"]}-{m["n"]}'
-    return f"""<article class="mcq" id="q{m['n']}" data-a="{m['a']}" data-id="{qid}">
+    return f"""<article class="mcq" id="q{m['n']}" data-a="{m['a']}" data-id="{qid}"{' data-new="1"' if is_new else ''}>
 <{heading} class="q"><span class="num">Q{m['n']}.</span> {esc(m['q'])}</{heading}>{sub}{pp}
 <ol class="opts">{opts}</ol>
 <details class="ans"><summary>Show answer &amp; explanation</summary>
@@ -313,6 +316,7 @@ def ad_slot():
             '<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script></div>')
 
 
+CUR = ' aria-current="page"'
 SCOREBAR = ('<div class="scorebar" aria-live="polite">Score: <b class="sc-right">0</b> right · '
             '<b class="sc-wrong">0</b> wrong <button type="button" class="reset">Reset</button></div>')
 
@@ -337,32 +341,65 @@ def build_subject_pages():
             pager = ""
             if pages > 1:
                 links = []
+                if p > 1:
+                    links.append(f'<a class="pg-nav" href="{link(depth, page_path(s["slug"], p - 1))}" rel="prev">← Prev</a>')
                 for i in range(1, pages + 1):
                     if i == p:
-                        links.append(f'<span class="cur">{i}</span>')
+                        links.append(f'<span class="cur" aria-current="page">{i}</span>')
                     else:
                         links.append(f'<a href="{link(depth, page_path(s["slug"], i))}">{i}</a>')
+                if p < pages:
+                    links.append(f'<a class="pg-nav" href="{link(depth, page_path(s["slug"], p + 1))}" rel="next">Next →</a>')
                 pager = '<nav class="pager" aria-label="Pages">' + "".join(links) + "</nav>"
             body_parts = []
             for i, m in enumerate(chunk):
                 body_parts.append(mcq_html(m, depth))
                 if i == 9:
                     body_parts.append(ad_slot())
+            tabs = "".join(
+                f'<a class="stab{" on" if o["slug"] == s["slug"] else ""}" href="{link(depth, page_path(o["slug"], 1))}"'
+                f'{CUR if o["slug"] == s["slug"] else ""}>{icon(o["slug"], "ico sm")} {esc(o["name"])}</a>'
+                for o in SUBJECTS
+            )
             others = "".join(
-                f'<a class="chip" href="{link(depth, page_path(o["slug"], 1))}">{icon(o["slug"], "ico sm")} {esc(o["name"])}</a>'
+                f'<a class="hs-row" href="{link(depth, page_path(o["slug"], 1))}"><span class="hs-ic">{icon(o["slug"])}</span>'
+                f'<span class="hs-name">{esc(o["name"])}</span><span class="hs-count">{len(MCQS[o["slug"]])} MCQs</span></a>'
                 for o in SUBJECTS if o["slug"] != s["slug"]
             )
-            head = page_head(depth, crumbs, f"{esc(s['name'])} MCQs{esc(suffix)}",
-                             f"{esc(s['desc'])} Tap an option to check your answer — every question has a short explanation.",
-                             f'<div class="head-meta"><span>Questions {first}–{last} of {len(items)}</span><span>Updated {TODAY}</span>'
-                             f'<a class="btn gold sm" href="{link(depth, "random-test/")}#{s["slug"]}">{icon("clock")} Timed {esc(s["name"])} test</a></div>',
+            last_hint = (f' · <a href="{link(depth, page_path(s["slug"], pages))}">Newest MCQs are on page {pages}</a>'
+                         if p < pages else "")
+            n_new = sum(1 for m in items if m["added"] == TODAY)
+            meta = f'<span>{len(items)} MCQs</span>'
+            if n_new:
+                meta += f'<span class="meta-new">+{n_new} new today</span>'
+            if pages > 1:
+                meta += f'<span>Page {p} of {pages}</span>'
+            head = page_head(depth, crumbs, f"{esc(s['name'])} MCQs{esc(suffix)}", esc(s["desc"]),
+                             f'<div class="head-meta">{meta}</div>'
+                             f'<p class="head-btns"><a class="btn gold" href="{link(depth, "random-test/")}#{s["slug"]}">{icon("clock", "ico sm")} Timed {esc(s["name"])} test</a></p>',
                              ic=s["slug"])
-            body = f"""
-{SCOREBAR}
+            if p < pages:
+                nxt = (f'<a class="btn gold big" href="{link(depth, page_path(s["slug"], p + 1))}">Next {PER_PAGE} MCQs (page {p + 1}) →</a>'
+                       f'<a class="btn ghost" href="{link(depth, "random-test/")}#{s["slug"]}">Take a timed test</a>')
+            else:
+                nxt = (f'<a class="btn gold big" href="{link(depth, "random-test/")}#{s["slug"]}">{icon("clock", "ico sm")} Take a timed {esc(s["name"])} test</a>'
+                       f'<a class="btn ghost" href="{link(depth, "mistakes/")}">Revise my mistakes</a>')
+            body = f"""<nav class="stabs" aria-label="Subjects">{tabs}</nav>
+<div class="toolbar">
+  <div class="seg" role="group" aria-label="Show questions">
+    <button type="button" class="on" data-f="all">All</button><button type="button" data-f="unsolved">Unsolved</button><button type="button" data-f="new">New</button><button type="button" data-f="wrong">My mistakes</button>
+  </div>
+  <label class="switch"><input type="checkbox" id="study"> <span></span> Show answers</label>
+</div>
+<div class="scorebar" aria-live="polite"><span>Score: <b class="sc-right">0</b> right · <b class="sc-wrong">0</b> wrong</span>
+<span class="sc-done">Answered <b class="sc-n">0</b>/{len(chunk)}</span><span class="sc-bar"><i></i></span><button type="button" class="reset">Reset</button></div>
+<div class="mcq-list">
 {"".join(body_parts)}
+<p class="filter-empty" hidden>No questions here on this page. <button type="button" class="linkbtn" data-f="all">Show all questions</button>{last_hint}</p>
+</div>
 {pager}
-<section class="more"><h2>Practice other subjects</h2><div class="chips">{others}</div>
-<p><a class="btn" href="{link(depth, 'random-test/')}#{s['slug']}">Take a timed {esc(s['name'])} test →</a></p></section>"""
+<section class="next-step"><h2>Finished this page?</h2><p class="ns-btns">{nxt}</p></section>
+<section class="more"><h2>Practice other subjects</h2><div class="other-subjects">{others}</div></section>"""
             write(path, layout(path, title, desc, body, head=head, schemas=
                                [breadcrumbs(crumbs), quiz_schema(chunk, f"{s['name']} MCQs{suffix}", path)]))
 

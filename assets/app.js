@@ -94,6 +94,52 @@
   function updateScore() {
     document.querySelectorAll(".sc-right").forEach(function (e) { e.textContent = right; });
     document.querySelectorAll(".sc-wrong").forEach(function (e) { e.textContent = wrong; });
+    var total = document.querySelectorAll(".mcq-list .mcq").length;
+    document.querySelectorAll(".sc-n").forEach(function (e) { e.textContent = right + wrong; });
+    document.querySelectorAll(".sc-bar i").forEach(function (e) { e.style.width = (total ? (right + wrong) / total * 100 : 0) + "%"; });
+  }
+
+  // ---------- subject page: earlier answers, filters, show-answers ----------
+  var list = document.querySelector(".mcq-list");
+  if (list) {
+    var prog = getP();
+    list.querySelectorAll(".mcq").forEach(function (c) {
+      var v = prog[c.dataset.id];
+      if (v === undefined) return;
+      var tag = document.createElement("span");
+      tag.className = "was " + (v ? "was-ok" : "was-bad");
+      tag.textContent = v ? "✓ Solved before" : "✗ Wrong before";
+      var q = c.querySelector(".q");
+      q.parentNode.insertBefore(tag, q.nextSibling);
+    });
+    var filter = "all";
+    function applyFilter() {
+      var p = getP(), shown = 0;
+      list.querySelectorAll(".mcq").forEach(function (c) {
+        var v = p[c.dataset.id], ok = filter === "all" ||
+          (filter === "unsolved" && (v === undefined || c.dataset.done)) ||
+          (filter === "new" && c.dataset.new) ||
+          (filter === "wrong" && v === 0);
+        c.hidden = !ok; if (ok) shown++;
+      });
+      var empty = list.querySelector(".filter-empty"); if (empty) empty.hidden = shown > 0;
+      document.querySelectorAll(".seg button").forEach(function (b) { b.classList.toggle("on", b.dataset.f === filter); });
+    }
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-f]");
+      if (!b) return;
+      filter = b.dataset.f; applyFilter();
+    });
+    var study = document.getElementById("study");
+    if (study) study.addEventListener("change", function () {
+      list.classList.toggle("study", study.checked);
+      list.querySelectorAll(".mcq").forEach(function (c) {
+        if (c.dataset.done) return;
+        var opts = c.querySelectorAll(".opt"), d = c.querySelector(".ans");
+        opts[+c.dataset.a].classList.toggle("reveal", study.checked);
+        if (d) d.open = study.checked;
+      });
+    });
   }
   document.addEventListener("click", function (ev) {
     var opt = ev.target.closest(".mcq .opt");
@@ -104,6 +150,7 @@
     var a = +card.dataset.a, i = +opt.dataset.i;
     var all = card.querySelectorAll(".opt");
     all.forEach(function (b) { b.disabled = true; });
+    all[a].classList.remove("reveal");
     all[a].classList.add("right");
     if (i === a) { right++; } else { opt.classList.add("wrong"); wrong++; }
     if (card.dataset.id) saveAnswer(card.dataset.id, i === a);
@@ -122,7 +169,7 @@
       right = wrong = 0; updateScore();
       document.querySelectorAll(".mcq").forEach(function (c) {
         delete c.dataset.done;
-        c.querySelectorAll(".opt").forEach(function (b) { b.disabled = false; b.classList.remove("right", "wrong"); });
+        c.querySelectorAll(".opt").forEach(function (b) { b.disabled = false; b.classList.remove("right", "wrong", "reveal"); });
         var d = c.querySelector(".ans"); if (d) d.open = false;
       });
     });
