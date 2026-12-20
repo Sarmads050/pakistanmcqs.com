@@ -576,27 +576,45 @@ def build_daily():
 def build_random_test():
     path = "random-test/"
     depth = 1
-    crumbs = [("Home", ""), ("Random Test", path)]
-    opts = "".join(f'<option value="{s["slug"]}">{esc(s["name"])}</option>' for s in SUBJECTS)
-    mocks = "".join(f'<option value="test:{t["slug"]}">{esc(t["short"])} mock test</option>' for t in TESTS)
-    head = page_head(depth, crumbs, "Free Timed Practice Test (20 MCQs)",
-                     "20 MCQs and 20 minutes, just like a real test. Choose a subject or a mock test for your exam. "
-                     "At the end you see your score, your weak subject and the explanation of every question.", ic="clock")
+    crumbs = [("Home", ""), ("Take a Test", path)]
+    mocks = "".join(
+        f'<button type="button" class="choice" data-mode="test:{t["slug"]}" data-label="{esc(t["short"])} mock test" aria-pressed="false">'
+        f'<span class="ch-ic">{icon("test")}</span><span class="ch-t"><b>{esc(t["short"])}</b>'
+        f'<small>{esc(t["name"])}</small></span></button>' for t in TESTS)
+    subs = ('<button type="button" class="choice" data-mode="all" aria-pressed="false"><span class="ch-ic">'
+            f'{icon("general-knowledge")}</span><span class="ch-t"><b>Mixed test</b><small>All subjects · {len(ALL)} MCQs</small></span></button>')
+    subs += "".join(
+        f'<button type="button" class="choice" data-mode="{s["slug"]}" aria-pressed="false">'
+        f'<span class="ch-ic">{icon(s["slug"])}</span><span class="ch-t"><b>{esc(s["name"])}</b>'
+        f'<small>{len(MCQS[s["slug"]])} MCQs</small></span></button>' for s in SUBJECTS)
+    head = page_head(depth, crumbs, "Free Timed Test &amp; Mock Tests",
+                     "Practice like the real exam: choose your test, answer within time, then see your score, "
+                     "your weak subject and the explanation of every question.", ic="clock")
     body = f"""
 <div id="rt-resume" class="resume" hidden></div>
 <div id="rt" class="rt" data-src="{link(depth, 'assets/all.json')}" data-site="{BASE}/">
   <div class="rt-start">
-    <label for="rt-subj"><b>Choose your test:</b></label>
-    <select id="rt-subj"><option value="all">All subjects (mixed)</option>
-      <optgroup label="Mock test for your exam">{mocks}</optgroup>
-      <optgroup label="One subject">{opts}</optgroup></select>
-    <button type="button" class="btn gold big" id="rt-go">{icon("play", "ico sm")} Start test</button>
-    <p class="small">No sign-up. Your answers are saved only on this phone/computer.</p>
+    <h2 class="step"><span>1</span> Choose your test</h2>
+    <p class="grp">Mock test for your exam <small>(questions mixed from that exam's subjects)</small></p>
+    <div class="choice-grid">{mocks}</div>
+    <p class="grp">Or practice one subject</p>
+    <div class="choice-grid">{subs}</div>
+    <h2 class="step"><span>2</span> How many questions?</h2>
+    <div class="seg count-seg" role="group" aria-label="Number of questions">
+      <button type="button" data-n="10">10</button><button type="button" data-n="20" class="on">20</button><button type="button" data-n="30">30</button><button type="button" data-n="50">50</button>
+    </div>
+    <ul class="rules">
+      <li>{icon("clock", "ico sm")} 1 minute for each question. The test ends by itself when time is over.</li>
+      <li>{icon("check", "ico sm")} Tap an option to choose it. You can go back and change answers.</li>
+      <li>{icon("test", "ico sm")} No negative marking here. Your score and explanations come at the end.</li>
+    </ul>
+    <div class="start-bar"><p id="rt-summary">Mixed test · 20 MCQs · 20 min</p>
+      <button type="button" class="btn gold big" id="rt-go">{icon("play", "ico sm")} Start test</button></div>
   </div>
   <noscript><p>Please turn on JavaScript to take the timed test, or practice from the <a href="{link(depth, 'subjects/')}">subjects page</a>.</p></noscript>
 </div>"""
     write(path, layout(path, f"Free Online Timed MCQ Test & Mock Tests (PPSC, FPSC, NTS) | {NAME}",
-                       "Take a free online timed test with 20 MCQs, or a mock test for PPSC, FPSC, NTS, KPPSC, SPSC, BPSC and ETEA. See your score, weak subject and explanations.",
+                       "Take a free online timed test or a mock test for PPSC, FPSC, NTS, KPPSC, SPSC, BPSC and ETEA. Choose 10 to 50 MCQs and see your score, weak subject and explanations.",
                        body, [breadcrumbs(crumbs)], head=head))
 
 

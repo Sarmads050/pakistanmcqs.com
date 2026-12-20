@@ -201,36 +201,66 @@
     if (mode.indexOf("test:") === 0) { var t = d.tests[mode.slice(5)]; return t ? t.short + " mock test" : "Mock test"; }
     return mode === "all" ? "Mixed test" : (d.subjects[mode] || "") + " test";
   }
-  function pickQuestions(d, mode) {
+  function pickQuestions(d, mode, n) {
+    n = n || 20;
     if (mode.indexOf("test:") === 0) {
       var t = d.tests[mode.slice(5)], subs = t ? t.subjects : Object.keys(d.subjects), groups = {};
       subs.forEach(function (s) { groups[s] = shuffle(d.mcqs.filter(function (m) { return m.s === s; })); });
       var out = [], k = 0;   // take turns from each subject, like a real paper
-      while (out.length < 20 && k < 200) {
+      while (out.length < n && k < n * subs.length + 50) {
         var g = groups[subs[k % subs.length]];
-        if (g.length) out.push(g.pop());
+        if (g && g.length) out.push(g.pop());
         k++;
       }
       return shuffle(out);
     }
     var pool = d.mcqs.filter(function (m) { return mode === "all" || m.s === mode; });
-    return shuffle(pool.slice()).slice(0, 20);
+    return shuffle(pool.slice()).slice(0, n);
+  }
+  var startHTML = rt ? rt.innerHTML : "", keyHandler = null;
+  function initStart() {
+    var go = document.getElementById("rt-go"), sum = document.getElementById("rt-summary");
+    if (!go) return;
+    var choices = rt.querySelectorAll(".choice"), counts = rt.querySelectorAll(".count-seg [data-n]");
+    var mode = "all", n = 20;
+    function label() {
+      var c = rt.querySelector('.choice[data-mode="' + mode + '"]');
+      sum.innerHTML = "<b>" + esc(c ? (c.dataset.label || c.querySelector("b").textContent) : "Mixed test") + "</b> · " + n + " MCQs · " + n + " min";
+    }
+    function pick(m) {
+      mode = m;
+      choices.forEach(function (c) {
+        var on = c.dataset.mode === m;
+        c.classList.toggle("on", on); c.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      label();
+    }
+    choices.forEach(function (c) { c.addEventListener("click", function () { pick(c.dataset.mode); }); });
+    counts.forEach(function (b) {
+      b.addEventListener("click", function () {
+        n = +b.dataset.n;
+        counts.forEach(function (x) { x.classList.toggle("on", x === b); });
+        label();
+      });
+    });
+    var want = location.hash.slice(1).replace(/[^a-z-]/g, "");
+    if (want && rt.querySelector('.choice[data-mode="' + want + '"]')) pick(want);
+    else if (want && rt.querySelector('.choice[data-mode="test:' + want + '"]')) pick("test:" + want);
+    else pick("all");
+    if (want) { var on = rt.querySelector(".choice.on"); if (on && on.scrollIntoView && window.innerWidth < 860) on.scrollIntoView({ block: "center", inline: "nearest" }); }
+    go.addEventListener("click", function () {
+      go.disabled = true;
+      load(rt.dataset.src).then(function (d) { setJ(TKEY, null); startTest(d, mode, null, n); });
+    });
   }
   if (rt) {
-    var go = document.getElementById("rt-go"), sel = document.getElementById("rt-subj");
-    var want = location.hash.slice(1).replace(/[^a-z-]/g, "");
-    if (want) {
-      if (sel.querySelector('option[value="' + want + '"]')) sel.value = want;
-      else if (sel.querySelector('option[value="test:' + want + '"]')) sel.value = "test:" + want;
-    }
-    go.addEventListener("click", function () {
-      load(rt.dataset.src).then(function (d) { setJ(TKEY, null); startTest(d, sel.value); });
-    });
+    initStart();
     var saved = getJ(TKEY, null), resume = document.getElementById("rt-resume");
     if (saved && saved.qs && resume) {
+      var answered = (saved.picks || []).filter(function (x) { return x !== -1; }).length;
       resume.hidden = false;
-      resume.innerHTML = "<p><b>You have an unfinished test</b> (" + esc(saved.name || "Test") + " · question " + (saved.cur + 1) + " of " +
-        saved.qs.length + " · " + Math.ceil(saved.secs / 60) + " min left)</p>" +
+      resume.innerHTML = "<p><b>You have an unfinished test:</b> " + esc(saved.name || "Test") + " · " + answered + " of " +
+        saved.qs.length + " answered · " + Math.ceil(saved.secs / 60) + " min left</p>" +
         '<p><button type="button" class="btn gold" id="rt-continue">Continue test</button> ' +
         '<button type="button" class="btn ghost" id="rt-discard">Start a new test</button></p>';
       document.getElementById("rt-continue").onclick = function () {
@@ -239,91 +269,159 @@
       document.getElementById("rt-discard").onclick = function () { setJ(TKEY, null); resume.hidden = true; };
     }
   }
-  function startTest(d, mode, saved) {
+  function startTest(d, mode, saved, count) {
     var byId = {};
     d.mcqs.forEach(function (m) { byId[m.s + "-" + m.n] = m; });
-    var qs, picks, cur, secs;
+    var qs, picks, cur, secs, total;
     if (saved) {
       qs = saved.qs.map(function (id) { return byId[id]; });
-      if (qs.some(function (m) { return !m; })) { setJ(TKEY, null); return startTest(d, mode); }
-      picks = saved.picks; cur = saved.cur; secs = saved.secs;
+      if (qs.some(function (m) { return !m; })) { setJ(TKEY, null); return startTest(d, mode, null, saved.qs.length); }
+      picks = saved.picks; cur = saved.cur; secs = saved.secs; total = saved.total || qs.length * 60;
     } else {
-      qs = pickQuestions(d, mode); picks = qs.map(function () { return -1; }); cur = 0; secs = qs.length * 60;
+      qs = pickQuestions(d, mode, count); picks = qs.map(function () { return -1; }); cur = 0; secs = total = qs.length * 60;
     }
-    var name = modeName(d, mode), timerId;
+    if (!qs.length) { rt.innerHTML = "<p>No MCQs found for this test yet.</p>"; return; }
+    var name = modeName(d, mode), timerId, confirming = false;
+    document.body.classList.add("in-test");
     function save() {
-      setJ(TKEY, { mode: mode, name: name, qs: qs.map(function (m) { return m.s + "-" + m.n; }), picks: picks, cur: cur, secs: secs });
+      setJ(TKEY, { mode: mode, name: name, qs: qs.map(function (m) { return m.s + "-" + m.n; }), picks: picks, cur: cur, secs: secs, total: total });
     }
-    function clock() { var mm = Math.floor(secs / 60), ss = secs % 60; return mm + ":" + (ss < 10 ? "0" : "") + ss; }
+    function clock(x) { var mm = Math.floor(x / 60), ss = x % 60; return mm + ":" + (ss < 10 ? "0" : "") + ss; }
+    function doneN() { return picks.filter(function (x) { return x !== -1; }).length; }
+    function go(j) { if (j >= 0 && j < qs.length) { cur = j; confirming = false; render(); } }
     function render() {
       save();
-      var m = qs[cur];
+      var m = qs[cur], left = qs.length - doneN();
       rt.innerHTML =
-        '<p class="rt-name">' + esc(name) + "</p>" +
-        '<div class="rt-head"><span>Question ' + (cur + 1) + " / " + qs.length + "</span>" +
-        '<span class="timer' + (secs < 60 ? " low" : "") + '">⏱ ' + clock() + "</span></div>" +
-        '<div class="progress"><i style="width:' + ((cur + 1) / qs.length * 100) + '%"></i></div>' +
-        '<p class="q"><b>' + esc(m.q) + "</b></p><ol class='opts'>" +
+        '<div class="rt-top"><p class="rt-name">' + esc(name) + "</p>" +
+        '<span class="timer' + (secs < 60 ? " low" : "") + '" role="timer" aria-label="Time left">' + clock(secs) + "</span></div>" +
+        '<div class="rt-head"><span>Question <b>' + (cur + 1) + "</b> of " + qs.length + '</span><span class="small">' + doneN() + " answered</span></div>" +
+        '<div class="progress"><i style="width:' + (doneN() / qs.length * 100) + '%"></i></div>' +
+        '<div class="rt-card"><p class="q"><span class="rt-sub">' + esc(d.subjects[m.s] || "") + "</span>" + esc(m.q) + "</p><ol class='opts'>" +
         m.o.map(function (o, i) {
-          return '<li><button type="button" class="opt rt-opt' + (picks[cur] === i ? " picked" : "") + '" data-i="' + i + '"><b>' + L[i] + "</b> " + esc(o) + "</button></li>";
+          return '<li><button type="button" class="opt rt-opt' + (picks[cur] === i ? " picked" : "") + '" data-i="' + i + '" aria-pressed="' + (picks[cur] === i) + '"><b>' + L[i] + "</b> " + esc(o) + "</button></li>";
         }).join("") + "</ol>" +
         '<div class="rt-nav"><button type="button" class="btn ghost" id="rt-prev"' + (cur === 0 ? " disabled" : "") + ">← Back</button>" +
-        (cur < qs.length - 1 ? '<button type="button" class="btn" id="rt-next">Next →</button>'
-          : '<button type="button" class="btn gold" id="rt-finish">Finish test</button>') + "</div>";
+        (cur < qs.length - 1 ? '<button type="button" class="btn" id="rt-next">' + (picks[cur] === -1 ? "Skip →" : "Next →") + "</button>"
+          : '<button type="button" class="btn gold" id="rt-finish">Finish test</button>') + "</div></div>" +
+        (confirming ? '<div class="rt-confirm" role="alertdialog"><p><b>' + left + " question" + (left > 1 ? "s are" : " is") +
+          " not answered.</b> Submit the test anyway?</p><p><button type=\"button\" class=\"btn gold\" id=\"rt-submit\">Yes, submit</button> " +
+          '<button type="button" class="btn ghost" id="rt-keep">Keep answering</button></p></div>' : "") +
+        '<div class="rt-grid-wrap"><p class="small"><b>All questions</b> — tap a number to jump</p><div class="rt-grid">' +
+        qs.map(function (x, j) {
+          return '<button type="button" data-j="' + j + '" class="' + (picks[j] !== -1 ? "done" : "") + (j === cur ? " cur" : "") +
+            '" aria-label="Question ' + (j + 1) + (picks[j] !== -1 ? ", answered" : "") + '">' + (j + 1) + "</button>";
+        }).join("") + '</div><p class="rt-end"><button type="button" class="btn outline sm" id="rt-end">Submit test now</button>' +
+        '<span class="small">Keys: A–D to answer, ← → to move</span></p></div>';
       rt.querySelectorAll(".rt-opt").forEach(function (b) {
-        b.addEventListener("click", function () { picks[cur] = +b.dataset.i; render(); });
+        b.addEventListener("click", function () { choose(+b.dataset.i); });
       });
+      rt.querySelectorAll(".rt-grid [data-j]").forEach(function (b) { b.onclick = function () { go(+b.dataset.j); }; });
       var p = document.getElementById("rt-prev"), n = document.getElementById("rt-next"), f = document.getElementById("rt-finish");
-      if (p) p.onclick = function () { cur--; render(); };
-      if (n) n.onclick = function () { cur++; render(); };
-      if (f) f.onclick = finish;
+      if (p) p.onclick = function () { go(cur - 1); };
+      if (n) n.onclick = function () { go(cur + 1); };
+      if (f) f.onclick = tryFinish;
+      document.getElementById("rt-end").onclick = tryFinish;
+      var y = document.getElementById("rt-submit"), k = document.getElementById("rt-keep");
+      if (y) y.onclick = finish;
+      if (k) k.onclick = function () {
+        confirming = false;
+        var j = picks.indexOf(-1); if (j !== -1) cur = j;
+        render();
+      };
     }
+    function choose(i) {
+      picks[cur] = i; render();
+    }
+    function tryFinish() {
+      if (doneN() < qs.length && !confirming) { confirming = true; render(); var c = rt.querySelector(".rt-confirm"); if (c && c.scrollIntoView) c.scrollIntoView({ block: "center" }); return; }
+      finish();
+    }
+    keyHandler = function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || /input|select|textarea/i.test(e.target.tagName)) return;
+      var k = e.key.toLowerCase(), i = "abcd".indexOf(k);
+      if (i === -1 && /^[1-4]$/.test(k)) i = +k - 1;
+      if (i !== -1 && i < qs[cur].o.length) { choose(i); e.preventDefault(); }
+      else if (e.key === "ArrowRight") { go(cur + 1); e.preventDefault(); }
+      else if (e.key === "ArrowLeft") { go(cur - 1); e.preventDefault(); }
+    };
+    document.addEventListener("keydown", keyHandler);
     function tick() {
       secs--;
-      if (secs <= 0) { finish(); return; }
+      if (secs <= 0) { secs = 0; finish(); return; }
       if (secs % 5 === 0) save();
       var t = rt.querySelector(".timer");
-      if (t) { t.textContent = "⏱ " + clock(); if (secs < 60) t.classList.add("low"); }
+      if (t) { t.textContent = clock(secs); if (secs < 60) t.classList.add("low"); }
     }
     function finish() {
       clearInterval(timerId);
+      document.removeEventListener("keydown", keyHandler);
+      document.body.classList.remove("in-test");
       setJ(TKEY, null);
-      var score = 0, per = {};
+      var score = 0, skipped = 0, per = {}, p = getP();
       qs.forEach(function (m, i) {
         var ok = picks[i] === m.a;
         if (ok) score++;
+        if (picks[i] === -1) skipped++;
         per[m.s] = per[m.s] || { r: 0, t: 0 }; per[m.s].t++; if (ok) per[m.s].r++;
-        if (picks[i] !== -1) { var p = getP(); p[m.s + "-" + m.n] = ok ? 1 : 0; setJ(KEY, p); }
+        if (picks[i] !== -1) p[m.s + "-" + m.n] = ok ? 1 : 0;
       });
-      bumpStreak(); updateBadge();
+      setJ(KEY, p); bumpStreak(); updateBadge();
+      var wrongN = qs.length - score - skipped;
       var pct = Math.round(score / qs.length * 100);
-      var msg = pct >= 80 ? "Excellent! You are well prepared." : pct >= 50 ? "Good effort! Read the explanations below and try again." : "Keep practicing — read each explanation carefully. You will improve!";
-      // weakest subject in this test
-      var weak = null;
-      Object.keys(per).forEach(function (s) {
+      var grade = pct >= 80 ? ["Excellent!", "You are well prepared. Keep it up."] : pct >= 60 ? ["Good job!", "A little more practice and you will be ready."]
+        : pct >= 40 ? ["Fair effort", "Read the explanations below and try again."] : ["Keep practicing", "Read each explanation carefully. You will improve!"];
+      var used = total - secs;
+      var siteBase = rt.dataset.src.replace(/assets\/all\.json$/, "");
+      // subject breakdown + weakest subject
+      var keys = Object.keys(per), weak = null;
+      keys.forEach(function (s) {
         var r = per[s].r / per[s].t;
         if (per[s].t >= 2 && r < 0.6 && (!weak || r < weak.r)) weak = { s: s, r: r, x: per[s] };
       });
-      var preview = PREVIEW;
+      var bars = keys.length > 1 ? '<div class="rt-break"><h3>Score by subject</h3><div class="bars">' + keys.map(function (s) {
+        var r = Math.round(per[s].r / per[s].t * 100);
+        return '<div class="bar-row"><span>' + esc(d.subjects[s]) + "</span><span class='pbar'><i style='width:" + r + "%'" + (r < 50 ? " class='lo'" : "") + "></i></span><b>" + per[s].r + "/" + per[s].t + "</b></div>";
+      }).join("") + "</div></div>" : "";
       var weakHtml = weak ? '<div class="weak"><b>Your weak subject: ' + esc(d.subjects[weak.s]) + "</b> (" + weak.x.r + "/" + weak.x.t +
-        ' correct). <a href="' + pageUrl(rt.dataset.src.replace(/assets\/all\.json$/, ""), weak.s, 1, preview) + '">Practice ' + esc(d.subjects[weak.s]) + " MCQs →</a></div>" : "";
+        ' correct). <a href="' + pageUrl(siteBase, weak.s, 1, PREVIEW) + '">Practice ' + esc(d.subjects[weak.s]) + " MCQs →</a></div>" : "";
       var share = "I scored " + score + "/" + qs.length + " (" + pct + "%) in a free " + name + " on Pakistan MCQs. Try it: " + rt.dataset.site + "random-test/";
-      var wrongN = qs.length - score;
-      rt.innerHTML = '<div class="result"><p class="rt-name">' + esc(name) + '</p><div class="big">' + score + " / " + qs.length + "</div><p>" + pct + "% · " + msg + "</p>" +
-        weakHtml +
-        '<p class="res-btns"><a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(share) + '">Share on WhatsApp</a> ' +
-        '<button type="button" class="btn gold" id="rt-again">Take another test</button> ' +
-        (wrongN ? '<a class="btn ghost" href="' + href("mistakes/") + '">Revise my mistakes</a>' : "") + "</p></div>" +
+      rt.innerHTML = '<div class="result">' +
+        '<div class="res-top"><div class="ring" style="--p:' + pct + '"><div><b>' + pct + '%</b><small>' + score + " / " + qs.length + "</small></div></div>" +
+        '<div class="res-txt"><p class="rt-name">' + esc(name) + "</p><h2>" + grade[0] + "</h2><p>" + grade[1] + "</p>" +
+        '<ul class="res-stats"><li class="ok"><b>' + score + "</b> right</li><li class=\"bad\"><b>" + wrongN + "</b> wrong</li><li><b>" + skipped +
+        "</b> skipped</li><li><b>" + clock(used) + "</b> time</li></ul></div></div>" +
+        weakHtml + bars +
+        '<p class="res-btns"><button type="button" class="btn gold" id="rt-again">Retry this test</button> ' +
+        '<button type="button" class="btn" id="rt-new">Choose another test</button> ' +
+        '<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(share) + '">Share on WhatsApp</a> ' +
+        (wrongN + skipped ? '<a class="btn ghost" href="' + href("mistakes/") + '">Revise my mistakes</a>' : "") + "</p></div>" +
+        '<div class="rt-review"><h2>Check your answers</h2><div class="seg" role="group" aria-label="Show">' +
+        '<button type="button" data-r="all" class="on">All (' + qs.length + ')</button><button type="button" data-r="bad">Wrong (' + wrongN +
+        ')</button><button type="button" data-r="skip">Skipped (' + skipped + ")</button></div>" +
         qs.map(function (m, i) {
-          var ok = picks[i] === m.a;
-          return '<article class="mcq"><p class="q">' + (ok ? "✅" : "❌") + " Q" + (i + 1) + ". " + esc(m.q) + "</p><ol class='opts'>" +
+          var st = picks[i] === -1 ? "skip" : picks[i] === m.a ? "ok" : "bad";
+          return '<article class="mcq rv-' + st + '" data-st="' + st + '"><p class="q"><span class="rv-tag">' + (st === "ok" ? "✓ Right" : st === "bad" ? "✗ Wrong" : "– Skipped") +
+            "</span> Q" + (i + 1) + ". " + esc(m.q) + "</p><ol class='opts'>" +
             m.o.map(function (o, j) {
               var cls = j === m.a ? " right" : (j === picks[i] ? " wrong" : "");
               return '<li><button type="button" class="opt' + cls + '" disabled><b>' + L[j] + "</b> " + esc(o) + "</button></li>";
-            }).join("") + "</ol>" + (picks[i] === -1 ? "<p class='small'>Not answered.</p>" : "") +
-            "<p>" + esc(m.e) + "</p></article>";
-        }).join("");
-      document.getElementById("rt-again").onclick = function () { startTest(d, mode); };
+            }).join("") + "</ol><p class=\"exp\"><b>Explanation:</b> " + esc(m.e) + "</p></article>";
+        }).join("") + '<p class="filter-empty" hidden>Nothing here. Well done!</p></div>';
+      rt.querySelectorAll("[data-r]").forEach(function (b) {
+        b.onclick = function () {
+          var r = b.dataset.r, shown = 0;
+          rt.querySelectorAll("[data-r]").forEach(function (x) { x.classList.toggle("on", x === b); });
+          rt.querySelectorAll(".rt-review .mcq").forEach(function (a) {
+            var vis = r === "all" || a.dataset.st === r; a.hidden = !vis; if (vis) shown++;
+          });
+          rt.querySelector(".rt-review .filter-empty").hidden = shown > 0;
+        };
+      });
+      document.getElementById("rt-again").onclick = function () { startTest(d, mode, null, qs.length); };
+      document.getElementById("rt-new").onclick = function () {
+        rt.innerHTML = startHTML; initStart(); window.scrollTo(0, rt.offsetTop - 80);
+      };
       window.scrollTo(0, rt.offsetTop - 80);
     }
     render();
