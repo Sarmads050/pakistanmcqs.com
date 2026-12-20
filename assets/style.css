@@ -507,3 +507,7 @@ main>h2:first-child,.prose>p:first-child{margin-top:.2em}
   .ring{width:130px;height:130px}.ring>div{width:102px;height:102px}
   .result .res-btns .btn{flex:1 1 calc(50% - 8px);justify-content:center}
 }
+.day-sub{display:flex;align-items:center;gap:8px;font-size:1.05rem;margin:18px 0 8px}
+.day-sub a{display:inline-flex;align-items:center;gap:6px;color:var(--green);text-decoration:none}
+.day-sub a:hover{text-decoration:underline}
+@media (prefers-color-scheme:dark){.day-sub a{color:#62d798}}

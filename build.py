@@ -559,11 +559,17 @@ def build_daily():
         items = by_date[d][:40]
         shown += items
         parts.append(f'<h2>MCQs added on {esc(d)} <span class="count">{len(by_date[d])}</span></h2>')
-        parts.append("".join(mcq_html(m, depth, show_subject=True, heading="h3") for m in items))
+        for sub in SUBJECTS:   # group each day's MCQs under their own subject
+            group = [m for m in items if m in MCQS[sub["slug"]]]
+            if not group:
+                continue
+            parts.append(f'<h3 class="day-sub"><a href="{link(depth, "subjects/" + sub["slug"] + "/")}">'
+                         f'{icon(sub["slug"], "ico sm")} {esc(sub["name"])}</a> <span class="count">{len(group)}</span></h3>')
+            parts.append("".join(mcq_html(m, depth, heading="h4") for m in group))
     if not parts:
         parts.append("<p>New MCQs will appear here soon. Meanwhile, practice by subject.</p>")
     head = page_head(depth, crumbs, "Daily MCQs – New Questions Every Day",
-                     "New MCQs are added every day in a different subject. Bookmark this page — 10 minutes a day makes a big difference before your test.", ic="calendar")
+                     "New MCQs are added every day and also saved in their own subject. Bookmark this page — 10 minutes a day makes a big difference before your test.", ic="calendar")
     body = f"""
 {SCOREBAR}
 {"".join(parts)}
