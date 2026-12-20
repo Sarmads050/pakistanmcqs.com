@@ -154,6 +154,10 @@ def call_gemini(prompt, temperature=0.8, search=False, model=None):
             # 404/400 = this model is gone or not allowed -> try another model
             if e.code in (400, 403, 404) and "model" in msg.lower() and next_model(msg):
                 continue
+            # 429 with a daily free limit = this model is used up for today -> use the next model
+            if e.code == 429 and ("PerDay" in msg or "free_tier" in msg) and not model and next_model(""):
+                attempt = 0
+                continue
             # 429 = too many requests, 5xx = server busy -> wait and retry
             if e.code in (429, 500, 502, 503, 504) and attempt < 3:
                 attempt += 1
@@ -188,7 +192,7 @@ def try_search(prompt, temperature):
         else:
             lite = [m for m in CANDIDATES if "lite" in m]
             order = [MODEL] + lite + [m for m in CANDIDATES if m not in lite and m != MODEL]
-        for m in order[:4]:
+        for m in order[:3]:
             try:
                 out = call_gemini(prompt, temperature, search=True, model=m)
                 SEARCH_MODEL = m
