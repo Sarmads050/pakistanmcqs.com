@@ -63,6 +63,11 @@ _ICON_PATHS = {
     "calendar": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     "search": '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
     "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    "flame": '<path d="M12 22c4 0 7-2.8 7-7 0-4.5-4-7.5-5-12-2.5 2-4 4.5-4 7-1-1-1.5-2-1.5-3C6.5 9 5 11.8 5 15c0 4.2 3 7 7 7z"/>',
+    "x": '<path d="M6 6l12 12M18 6L6 18"/>',
+    "share": '<path d="M12 3v13"/><path d="M7 8l5-5 5 5"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>',
+    "download": '<path d="M12 3v13"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/>',
+    "play": '<path d="M7 4.5v15l12-7.5z"/>',
 }
 
 
@@ -170,6 +175,7 @@ def layout(path, title, desc, body, schemas=(), og_type="website", head=""):
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="{BASE}/assets/og.png">
 <link rel="apple-touch-icon" href="{a('assets/icon.png')}">
+<link rel="manifest" href="{a('manifest.webmanifest')}">
 {verify}
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230a5c33'/><path d='M9 16.5l4.5 4.5L23 11.5' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -179,7 +185,7 @@ def layout(path, title, desc, body, schemas=(), og_type="website", head=""):
 {adsense}
 {schema_html}
 </head>
-<body>
+<body data-sw="{a('sw.js')}" data-root="{a('')}">
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap bar">
@@ -189,6 +195,7 @@ def layout(path, title, desc, body, schemas=(), og_type="website", head=""):
       <a href="{a('subjects/')}">Subjects</a>
       <a href="{a('daily-mcqs/')}">Daily MCQs</a>
       <a href="{a('tests/')}">Tests</a>
+      <a href="{a('mistakes/')}" class="nav-mistakes">My Mistakes<span class="nav-badge" hidden></span></a>
       <a class="cta" href="{a('random-test/')}">Take a Test</a>
     </nav>
   </div>
@@ -203,6 +210,7 @@ def layout(path, title, desc, body, schemas=(), og_type="website", head=""):
       <a class="logo" href="{a('')}">{LOGO}<span>Pakistan <b>MCQs</b></span></a>
       <p>{esc(SITE['tagline'])}. New MCQs every day.</p>
       <a class="btn gold" href="{a('random-test/')}">Take a free test</a>
+      <button type="button" class="btn outline sm install-btn" hidden>Install app</button>
     </div>
     <div><h4>Subjects</h4>{foot_subjects}</div>
     <div><h4>Tests</h4>{foot_tests}</div>
@@ -411,15 +419,17 @@ def build_tests():
              "and take a timed 20-question test to build speed. Check the official advertisement for the exact syllabus."),
         ]
         crumbs = [("Home", ""), ("Tests", "tests/"), (t["short"], path)]
+        mock = (f'<p class="head-meta"><a class="btn gold" href="{link(depth, "random-test/")}#{t["slug"]}">'
+                f'{icon("play", "ico sm")} Start free {esc(t["short"])} mock test</a></p>')
         head = page_head(depth, crumbs, f"{esc(t['short'])} Test Preparation – MCQs, Pattern &amp; Syllabus",
-                         f"<b>{esc(t['name'])}</b> · {esc(t['type'])}", ic="test")
+                         f"<b>{esc(t['name'])}</b> · {esc(t['type'])}", extra=mock, ic="test")
         body = f"""<h2>About {esc(t['short'])}</h2><p>{esc(t['about'])}</p>
 <h2>{esc(t['short'])} test pattern</h2><p>{esc(t['pattern'])}</p>
 <h2>Subjects to prepare</h2><div class="chips">{subj_links}</div>
 <h2>{esc(t['short'])} practice MCQs</h2>
 {SCOREBAR}
 {"".join(mcq_html(m, depth, show_subject=True, heading="h3") for m in sample)}
-<p><a class="btn" href="{link(depth, 'random-test/')}">Take a timed 20-question test →</a></p>
+<p><a class="btn" href="{link(depth, 'random-test/')}#{t['slug']}">Take a timed {esc(t['short'])} mock test (20 MCQs) →</a></p>
 {faq_html(faqs)}
 <p class="small">{esc(NAME)} is an independent study website and is not affiliated with {esc(t['name'])}. Please confirm dates and syllabus from the official website or advertisement.</p>"""
         write(path, layout(path, f"{t['short']} Test Preparation: MCQs, Pattern & Syllabus | {NAME}",
@@ -453,23 +463,34 @@ def build_home():
     if SITE.get("instagram"):
         org_schema["sameAs"] = [SITE["instagram"]]
     demo = next((m for m in MCQS["pakistan-studies"] if m["n"] == 1), ALL[0])
-    stats = [(f"{len(ALL)}+", "MCQs with answers"), (str(len(SUBJECTS)), "Subjects"), (str(len(TESTS)), "Test guides"), ("10", "New MCQs daily")]
+    dated = [m["added"] for m in ALL if m["added"]]
+    last_day = max(dated) if dated else ""
+    new_today = sum(1 for m in ALL if m["added"] == last_day) if last_day == TODAY else 0
+    fresh = (f'<b>{new_today} new MCQs today</b> · Free · No sign-up' if new_today
+             else "Free · No sign-up · Mobile friendly")
+    main_tests = ["ppsc", "fpsc", "nts", "kppsc", "spsc", "etea"]
+    pick = "".join(f'<a class="pick" href="{link(depth, "random-test/")}#{t["slug"]}"><b>{esc(t["short"])}</b>'
+                   f'<small>Mock test</small></a>' for sl in main_tests for t in TESTS if t["slug"] == sl)
+    pick += f'<a class="pick more-tests" href="{link(depth, "tests/")}"><b>More</b><small>All tests</small></a>'
+    stats = [(f"{len(ALL)}+", "MCQs with answers"), (str(len(SUBJECTS)), "Subjects"), (str(len(TESTS)), "Test guides"), ("12", "New MCQs daily")]
     stats_html = "".join(f'<div><b>{esc(n)}</b><span>{esc(l)}</span></div>' for n, l in stats)
     head = f"""<section class="hero"><div class="wrap hero-grid">
 <div class="hero-text">
-<p class="eyebrow">{icon("check", "ico sm")} Free · No sign-up · Mobile friendly</p>
-<h1>Pass your <span>job test</span> with daily MCQs</h1>
-<p class="lead">MCQs with answers and <b>easy explanations</b> for NTS, PPSC, FPSC, KPPSC, SPSC, BPSC, ETEA, OTS and PTS.</p>
-<form class="search" role="search" onsubmit="return false"><label for="q" class="sr">Search MCQs</label>
-{icon("search", "ico s-ico")}<input id="q" type="search" placeholder="Search MCQs… e.g. Lahore Resolution, Excel" autocomplete="off" data-src="{link(depth, 'assets/all.json')}" data-base="{link(depth, '')}">
-<div id="results" class="results"></div></form>
-<p class="hero-btns"><a class="btn gold big" href="{link(depth, 'random-test/')}">{icon("clock", "ico sm")} Start a 20-question test</a>
-<a class="btn outline" href="{link(depth, 'subjects/')}">Browse subjects</a></p>
+<div id="welcome" class="welcome" hidden></div>
+<p class="eyebrow">{icon("check", "ico sm")} {fresh}</p>
+<h1>Free MCQs for <span>PPSC, FPSC &amp; NTS</span> tests</h1>
+<p class="pick-label">Which test are you preparing for?</p>
+<div class="picks">{pick}</div>
+<p class="hero-btns"><a class="btn gold big" href="{link(depth, 'random-test/')}">{icon("play", "ico sm")} Start free test – no sign-up</a></p>
+<ul class="trust"><li>{icon("check", "ico sm")} Every answer explained</li><li>{icon("check", "ico sm")} {len(ALL)}+ MCQs</li><li>{icon("check", "ico sm")} Works on mobile</li></ul>
 </div>
-<div class="hero-demo"><p class="demo-label">Try one now</p>{mcq_html(demo, depth, heading="h2")}</div>
+<div class="hero-demo"><p class="demo-label">Try one now – tap an answer</p>{mcq_html(demo, depth, heading="h2")}</div>
 </div>
 <div class="wrap stats">{stats_html}</div></section>"""
-    body = f"""<div id="progress" class="progress-box" hidden></div>
+    body = f"""<form class="search page-search" role="search" onsubmit="return false"><label for="q" class="sr">Search MCQs</label>
+{icon("search", "ico s-ico")}<input id="q" type="search" placeholder="Search any MCQ… e.g. Lahore Resolution, Excel" autocomplete="off" data-src="{link(depth, 'assets/all.json')}" data-base="{link(depth, '')}">
+<div id="results" class="results"></div></form>
+<div id="progress" class="progress-box" hidden></div>
 <h2>Practice by subject</h2>
 <div class="grid">{subj_cards}</div>
 <h2>Prepare for your test</h2>
@@ -518,20 +539,43 @@ def build_random_test():
     depth = 1
     crumbs = [("Home", ""), ("Random Test", path)]
     opts = "".join(f'<option value="{s["slug"]}">{esc(s["name"])}</option>' for s in SUBJECTS)
-    head = page_head(depth, crumbs, "Timed Practice Test (20 MCQs)",
-                     "20 random MCQs and 20 minutes, just like a real test. At the end you see your score and the explanation of every question.", ic="clock")
+    mocks = "".join(f'<option value="test:{t["slug"]}">{esc(t["short"])} mock test</option>' for t in TESTS)
+    head = page_head(depth, crumbs, "Free Timed Practice Test (20 MCQs)",
+                     "20 MCQs and 20 minutes, just like a real test. Choose a subject or a mock test for your exam. "
+                     "At the end you see your score, your weak subject and the explanation of every question.", ic="clock")
     body = f"""
-<div id="rt" class="rt" data-src="{link(depth, 'assets/all.json')}">
+<div id="rt-resume" class="resume" hidden></div>
+<div id="rt" class="rt" data-src="{link(depth, 'assets/all.json')}" data-site="{BASE}/">
   <div class="rt-start">
-    <label for="rt-subj">Subject:</label>
-    <select id="rt-subj"><option value="all">All subjects (mixed)</option>{opts}</select>
-    <button type="button" class="btn big" id="rt-go">Start test</button>
+    <label for="rt-subj"><b>Choose your test:</b></label>
+    <select id="rt-subj"><option value="all">All subjects (mixed)</option>
+      <optgroup label="Mock test for your exam">{mocks}</optgroup>
+      <optgroup label="One subject">{opts}</optgroup></select>
+    <button type="button" class="btn gold big" id="rt-go">{icon("play", "ico sm")} Start test</button>
+    <p class="small">No sign-up. Your answers are saved only on this phone/computer.</p>
   </div>
   <noscript><p>Please turn on JavaScript to take the timed test, or practice from the <a href="{link(depth, 'subjects/')}">subjects page</a>.</p></noscript>
 </div>"""
-    write(path, layout(path, f"Free Online Timed MCQ Test – 20 Questions | {NAME}",
-                       "Take a free online timed test with 20 random MCQs from Pakistan Studies, GK, Islamiat, Science, English, Computer and Math. See your score and explanations.",
+    write(path, layout(path, f"Free Online Timed MCQ Test & Mock Tests (PPSC, FPSC, NTS) | {NAME}",
+                       "Take a free online timed test with 20 MCQs, or a mock test for PPSC, FPSC, NTS, KPPSC, SPSC, BPSC and ETEA. See your score, weak subject and explanations.",
                        body, [breadcrumbs(crumbs)], head=head))
+
+
+def build_mistakes():
+    path = "mistakes/"
+    depth = 1
+    crumbs = [("Home", ""), ("My Mistakes", path)]
+    head = page_head(depth, crumbs, "My Mistakes &amp; Progress",
+                     "Every question you got wrong is saved here. Practice them again until you get them right — "
+                     "this is the fastest way to improve. Saved only on this device.", ic="flame")
+    body = f"""<div id="mk" class="mk" data-src="{link(depth, 'assets/all.json')}" data-base="{link(depth, '')}">
+<p class="small">Loading your progress…</p>
+<noscript><p>Please turn on JavaScript to see your saved mistakes.</p></noscript>
+</div>"""
+    html_ = layout(path, f"My Mistakes & Progress | {NAME}", "Your saved wrong answers and progress.", body,
+                   [breadcrumbs(crumbs)], head=head)
+    write(path, html_.replace('<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">',
+                              '<meta name="robots" content="noindex">'))
 
 
 def static_page(path, title, h1, paras, desc):
@@ -587,6 +631,7 @@ def build_machine_files():
              "p": mcq_page(m)} for m in ALL]
     (DIST / "assets").mkdir(parents=True, exist_ok=True)
     (DIST / "assets" / "all.json").write_text(json.dumps({"subjects": {s["slug"]: s["name"] for s in SUBJECTS},
+                                                         "tests": {t["slug"]: {"short": t["short"], "subjects": t["subjects"]} for t in TESTS},
                                                          "per_page": PER_PAGE, "mcqs": data},
                                                         ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     # sitemap
@@ -616,6 +661,18 @@ def build_machine_files():
               for t in TESTS]
     lines += ["", "## Tools", f"- [Timed 20-question test]({absurl('random-test/')})"]
     (DIST / "llms.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # app install (PWA): manifest + service worker
+    (DIST / "manifest.webmanifest").write_text(json.dumps({
+        "name": NAME, "short_name": "PK MCQs", "description": SITE["tagline"],
+        "start_url": "./", "scope": "./", "display": "standalone", "orientation": "portrait",
+        "background_color": "#f4f7f5", "theme_color": "#0a5c33",
+        "icons": [{"src": "assets/app-192.png", "sizes": "192x192", "type": "image/png"},
+                  {"src": "assets/app-512.png", "sizes": "512x512", "type": "image/png"},
+                  {"src": "assets/app-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+    }, indent=1), encoding="utf-8")
+    sw = (ROOT / "assets" / "sw.js").read_text(encoding="utf-8").replace("__VERSION__", TODAY + "-" + str(len(ALL)))
+    (DIST / "sw.js").write_text(sw, encoding="utf-8")
+    (DIST / "assets" / "sw.js").unlink(missing_ok=True)
     # CNAME tells GitHub Pages which custom domain to use
     host = BASE.split("://", 1)[-1]
     if "example.com" not in host and "github.io" not in host:
@@ -636,6 +693,7 @@ def main():
     build_subject_pages()
     build_tests()
     build_random_test()
+    build_mistakes()
     build_daily()
     build_static()
     build_404()

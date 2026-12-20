@@ -2,37 +2,102 @@
   "use strict";
   var L = "ABCD";
 
-  // ---- mobile menu ----
+  // ---------- small helpers ----------
+  function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+  function getJ(k, def) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; } }
+  function setJ(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function day(offset) {
+    var d = new Date(); d.setDate(d.getDate() + (offset || 0));
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  var ROOT = document.body.dataset.root || "./";
+  var PREVIEW = /index\.html$/.test(ROOT);
+  function href(path) {   // link to a page of the site from the current page
+    var base = ROOT.replace(/index\.html$/, "").replace(/^\.\/$/, "");
+    return base + path + (PREVIEW && /\/$/.test(path) ? "index.html" : "") || "./";
+  }
+  function pageUrl(base, slug, p, preview) {
+    var path = "subjects/" + slug + "/" + (p > 1 ? "page-" + p + "/" : "");
+    return base.replace(/index\.html$/, "").replace(/^\.\/$/, "") + path + (preview ? "index.html" : "");
+  }
+  var cache = null;
+  function load(src) {
+    if (cache) return Promise.resolve(cache);
+    return fetch(src).then(function (r) { return r.json(); }).then(function (j) { cache = j; return j; });
+  }
+  var flame = '<svg class="ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22c4 0 7-2.8 7-7 0-4.5-4-7.5-5-12-2.5 2-4 4.5-4 7-1-1-1.5-2-1.5-3C6.5 9 5 11.8 5 15c0 4.2 3 7 7 7z"/></svg>';
+
+  // ---------- mobile menu ----------
   var btn = document.querySelector(".menu-btn"), menu = document.getElementById("menu");
   if (btn && menu) btn.addEventListener("click", function () {
     var open = menu.classList.toggle("open");
     btn.setAttribute("aria-expanded", open ? "true" : "false");
   });
 
-  // ---- practice MCQs (tap an option to check) ----
-  var right = 0, wrong = 0;
-  // saved progress (only in this browser)
-  var KEY = "pm_progress";
-  function getP() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
-  function saveAnswer(id, ok) {
-    try { var p = getP(); p[id] = ok ? 1 : 0; localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) {}
+  // ---------- saved progress, mistakes and streak (only in this browser) ----------
+  var KEY = "pm_progress", SKEY = "pm_streak", TKEY = "pm_test";
+  function getP() { return getJ(KEY, {}); }
+  function streak() {
+    var s = getJ(SKEY, { d: "", c: 0, b: 0 });
+    if (s.d !== day(0) && s.d !== day(-1)) s.c = 0;   // missed a day -> streak is broken
+    return s;
   }
+  function bumpStreak() {
+    var s = getJ(SKEY, { d: "", c: 0, b: 0 });
+    if (s.d === day(0)) return;
+    s.c = s.d === day(-1) ? s.c + 1 : 1;
+    s.d = day(0); s.b = Math.max(s.b || 0, s.c);
+    setJ(SKEY, s);
+  }
+  function saveAnswer(id, ok) {
+    var p = getP(); p[id] = ok ? 1 : 0; setJ(KEY, p); bumpStreak(); updateBadge();
+  }
+  function mistakeIds() { var p = getP(); return Object.keys(p).filter(function (k) { return p[k] === 0; }); }
+  function updateBadge() {
+    var n = mistakeIds().length;
+    document.querySelectorAll(".nav-badge").forEach(function (b) { b.hidden = !n; b.textContent = n; });
+  }
+  updateBadge();
+
   var box = document.getElementById("progress");
   if (box) {
-    var p = getP(), ids = Object.keys(p), ok = ids.filter(function (k) { return p[k]; }).length;
-    if (ids.length) {
+    var p0 = getP(), ids0 = Object.keys(p0), ok0 = ids0.filter(function (k) { return p0[k]; }).length;
+    if (ids0.length) {
       box.hidden = false;
-      box.innerHTML = "📈 <b>Your progress:</b> you have solved <b>" + ids.length + "</b> MCQs, <b>" +
-        Math.round(ok / ids.length * 100) + "%</b> correct. Keep going!";
+      box.innerHTML = "<b>Your progress:</b> you have solved <b>" + ids0.length + "</b> MCQs, <b>" +
+        Math.round(ok0 / ids0.length * 100) + "%</b> correct. <a href='" + href("mistakes/") + "'>See your mistakes →</a>";
     }
   }
+
+  // welcome box for students who come back (home page)
+  var wel = document.getElementById("welcome");
+  if (wel) {
+    var s0 = streak(), solved = Object.keys(getP()).length, mk = mistakeIds().length, t0 = getJ(TKEY, null);
+    var bits = [];
+    if (s0.c) bits.push('<span class="w-streak">' + flame + " " + s0.c + "-day streak" + (s0.d === day(0) ? "" : " – practice today to keep it!") + "</span>");
+    if (solved) bits.push("<span>" + solved + " solved</span>");
+    var acts = [];
+    if (t0 && t0.qs) acts.push('<a class="btn gold sm" href="' + href("random-test/") + '">Continue your test (Q' + (t0.cur + 1) + "/" + t0.qs.length + ")</a>");
+    if (mk) acts.push('<a class="btn outline sm" href="' + href("mistakes/") + '">Revise ' + mk + " mistake" + (mk > 1 ? "s" : "") + "</a>");
+    if (bits.length || acts.length) {
+      wel.hidden = false;
+      wel.innerHTML = "<p><b>Welcome back!</b> " + bits.join(" · ") + "</p>" + (acts.length ? '<p class="w-acts">' + acts.join(" ") + "</p>" : "");
+    }
+  }
+
+  // ---------- practice MCQs (tap an option to check) ----------
+  var right = 0, wrong = 0;
   function updateScore() {
     document.querySelectorAll(".sc-right").forEach(function (e) { e.textContent = right; });
     document.querySelectorAll(".sc-wrong").forEach(function (e) { e.textContent = wrong; });
   }
   document.addEventListener("click", function (ev) {
     var opt = ev.target.closest(".mcq .opt");
-    if (!opt) return;
+    if (!opt || opt.closest(".rt")) return;
     var card = opt.closest(".mcq");
     if (card.dataset.done) return;
     card.dataset.done = "1";
@@ -42,6 +107,12 @@
     all[a].classList.add("right");
     if (i === a) { right++; } else { opt.classList.add("wrong"); wrong++; }
     if (card.dataset.id) saveAnswer(card.dataset.id, i === a);
+    if (card.classList.contains("mk-card")) {
+      var note = document.createElement("p");
+      note.className = i === a ? "fixed" : "small";
+      note.textContent = i === a ? "Well done! This question is removed from your mistakes." : "Still wrong – read the explanation and try again later.";
+      card.appendChild(note);
+    }
     var d = card.querySelector(".ans");
     if (d) d.open = true;
     updateScore();
@@ -57,19 +128,7 @@
     });
   });
 
-  // ---- data loader ----
-  var cache = null;
-  function load(src) {
-    if (cache) return Promise.resolve(cache);
-    return fetch(src).then(function (r) { return r.json(); }).then(function (j) { cache = j; return j; });
-  }
-  function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
-  function pageUrl(base, slug, p, preview) {
-    var path = "subjects/" + slug + "/" + (p > 1 ? "page-" + p + "/" : "");
-    return base.replace(/index\.html$/, "").replace(/^\.\/$/, "") + path + (preview ? "index.html" : "");
-  }
-
-  // ---- search ----
+  // ---------- search ----------
   var q = document.getElementById("q"), res = document.getElementById("results");
   if (q && res) {
     var preview = /index\.html$/.test(q.dataset.base);
@@ -89,33 +148,73 @@
     });
   }
 
-  // ---- timed random test ----
+  // ---------- timed test / mock test ----------
   var rt = document.getElementById("rt");
+  function modeName(d, mode) {
+    if (mode.indexOf("test:") === 0) { var t = d.tests[mode.slice(5)]; return t ? t.short + " mock test" : "Mock test"; }
+    return mode === "all" ? "Mixed test" : (d.subjects[mode] || "") + " test";
+  }
+  function pickQuestions(d, mode) {
+    if (mode.indexOf("test:") === 0) {
+      var t = d.tests[mode.slice(5)], subs = t ? t.subjects : Object.keys(d.subjects), groups = {};
+      subs.forEach(function (s) { groups[s] = shuffle(d.mcqs.filter(function (m) { return m.s === s; })); });
+      var out = [], k = 0;   // take turns from each subject, like a real paper
+      while (out.length < 20 && k < 200) {
+        var g = groups[subs[k % subs.length]];
+        if (g.length) out.push(g.pop());
+        k++;
+      }
+      return shuffle(out);
+    }
+    var pool = d.mcqs.filter(function (m) { return mode === "all" || m.s === mode; });
+    return shuffle(pool.slice()).slice(0, 20);
+  }
   if (rt) {
-    var go = document.getElementById("rt-go");
-    var want = location.hash.slice(1), sel = document.getElementById("rt-subj");
-    if (want && sel.querySelector('option[value="' + want.replace(/[^a-z-]/g, "") + '"]')) sel.value = want;
+    var go = document.getElementById("rt-go"), sel = document.getElementById("rt-subj");
+    var want = location.hash.slice(1).replace(/[^a-z-]/g, "");
+    if (want) {
+      if (sel.querySelector('option[value="' + want + '"]')) sel.value = want;
+      else if (sel.querySelector('option[value="test:' + want + '"]')) sel.value = "test:" + want;
+    }
     go.addEventListener("click", function () {
-      var subj = document.getElementById("rt-subj").value;
-      load(rt.dataset.src).then(function (d) { startTest(d, subj); });
+      load(rt.dataset.src).then(function (d) { setJ(TKEY, null); startTest(d, sel.value); });
     });
+    var saved = getJ(TKEY, null), resume = document.getElementById("rt-resume");
+    if (saved && saved.qs && resume) {
+      resume.hidden = false;
+      resume.innerHTML = "<p><b>You have an unfinished test</b> (" + esc(saved.name || "Test") + " · question " + (saved.cur + 1) + " of " +
+        saved.qs.length + " · " + Math.ceil(saved.secs / 60) + " min left)</p>" +
+        '<p><button type="button" class="btn gold" id="rt-continue">Continue test</button> ' +
+        '<button type="button" class="btn ghost" id="rt-discard">Start a new test</button></p>';
+      document.getElementById("rt-continue").onclick = function () {
+        load(rt.dataset.src).then(function (d) { resume.hidden = true; startTest(d, saved.mode, saved); });
+      };
+      document.getElementById("rt-discard").onclick = function () { setJ(TKEY, null); resume.hidden = true; };
+    }
   }
-  function shuffle(a) {
-    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
-    return a;
-  }
-  function startTest(d, subj) {
-    var pool = d.mcqs.filter(function (m) { return subj === "all" || m.s === subj; });
-    var qs = shuffle(pool.slice()).slice(0, 20);
-    var picks = qs.map(function () { return -1; });
-    var cur = 0, secs = qs.length * 60, timerId;
-
+  function startTest(d, mode, saved) {
+    var byId = {};
+    d.mcqs.forEach(function (m) { byId[m.s + "-" + m.n] = m; });
+    var qs, picks, cur, secs;
+    if (saved) {
+      qs = saved.qs.map(function (id) { return byId[id]; });
+      if (qs.some(function (m) { return !m; })) { setJ(TKEY, null); return startTest(d, mode); }
+      picks = saved.picks; cur = saved.cur; secs = saved.secs;
+    } else {
+      qs = pickQuestions(d, mode); picks = qs.map(function () { return -1; }); cur = 0; secs = qs.length * 60;
+    }
+    var name = modeName(d, mode), timerId;
+    function save() {
+      setJ(TKEY, { mode: mode, name: name, qs: qs.map(function (m) { return m.s + "-" + m.n; }), picks: picks, cur: cur, secs: secs });
+    }
+    function clock() { var mm = Math.floor(secs / 60), ss = secs % 60; return mm + ":" + (ss < 10 ? "0" : "") + ss; }
     function render() {
+      save();
       var m = qs[cur];
-      var mm = Math.floor(secs / 60), ss = secs % 60;
       rt.innerHTML =
+        '<p class="rt-name">' + esc(name) + "</p>" +
         '<div class="rt-head"><span>Question ' + (cur + 1) + " / " + qs.length + "</span>" +
-        '<span class="timer' + (secs < 60 ? " low" : "") + '">⏱ ' + mm + ":" + (ss < 10 ? "0" : "") + ss + "</span></div>" +
+        '<span class="timer' + (secs < 60 ? " low" : "") + '">⏱ ' + clock() + "</span></div>" +
         '<div class="progress"><i style="width:' + ((cur + 1) / qs.length * 100) + '%"></i></div>' +
         '<p class="q"><b>' + esc(m.q) + "</b></p><ol class='opts'>" +
         m.o.map(function (o, i) {
@@ -123,7 +222,7 @@
         }).join("") + "</ol>" +
         '<div class="rt-nav"><button type="button" class="btn ghost" id="rt-prev"' + (cur === 0 ? " disabled" : "") + ">← Back</button>" +
         (cur < qs.length - 1 ? '<button type="button" class="btn" id="rt-next">Next →</button>'
-          : '<button type="button" class="btn" id="rt-finish">Finish test</button>') + "</div>";
+          : '<button type="button" class="btn gold" id="rt-finish">Finish test</button>') + "</div>";
       rt.querySelectorAll(".rt-opt").forEach(function (b) {
         b.addEventListener("click", function () { picks[cur] = +b.dataset.i; render(); });
       });
@@ -134,18 +233,40 @@
     }
     function tick() {
       secs--;
-      var t = rt.querySelector(".timer");
       if (secs <= 0) { finish(); return; }
-      if (t) { var mm = Math.floor(secs / 60), ss = secs % 60; t.textContent = "⏱ " + mm + ":" + (ss < 10 ? "0" : "") + ss; if (secs < 60) t.classList.add("low"); }
+      if (secs % 5 === 0) save();
+      var t = rt.querySelector(".timer");
+      if (t) { t.textContent = "⏱ " + clock(); if (secs < 60) t.classList.add("low"); }
     }
     function finish() {
       clearInterval(timerId);
-      var score = 0;
-      qs.forEach(function (m, i) { if (picks[i] === m.a) score++; });
+      setJ(TKEY, null);
+      var score = 0, per = {};
+      qs.forEach(function (m, i) {
+        var ok = picks[i] === m.a;
+        if (ok) score++;
+        per[m.s] = per[m.s] || { r: 0, t: 0 }; per[m.s].t++; if (ok) per[m.s].r++;
+        if (picks[i] !== -1) { var p = getP(); p[m.s + "-" + m.n] = ok ? 1 : 0; setJ(KEY, p); }
+      });
+      bumpStreak(); updateBadge();
       var pct = Math.round(score / qs.length * 100);
-      var msg = pct >= 80 ? "Excellent! You are well prepared. 🎉" : pct >= 50 ? "Good effort! Read the explanations below and try again." : "Keep practicing — read each explanation carefully. You will improve! 💪";
-      rt.innerHTML = '<div class="result"><div class="big">' + score + " / " + qs.length + "</div><p>" + pct + "% · " + msg + "</p>" +
-        '<button type="button" class="btn" id="rt-again">Take another test</button></div>' +
+      var msg = pct >= 80 ? "Excellent! You are well prepared." : pct >= 50 ? "Good effort! Read the explanations below and try again." : "Keep practicing — read each explanation carefully. You will improve!";
+      // weakest subject in this test
+      var weak = null;
+      Object.keys(per).forEach(function (s) {
+        var r = per[s].r / per[s].t;
+        if (per[s].t >= 2 && r < 0.6 && (!weak || r < weak.r)) weak = { s: s, r: r, x: per[s] };
+      });
+      var preview = PREVIEW;
+      var weakHtml = weak ? '<div class="weak"><b>Your weak subject: ' + esc(d.subjects[weak.s]) + "</b> (" + weak.x.r + "/" + weak.x.t +
+        ' correct). <a href="' + pageUrl(rt.dataset.src.replace(/assets\/all\.json$/, ""), weak.s, 1, preview) + '">Practice ' + esc(d.subjects[weak.s]) + " MCQs →</a></div>" : "";
+      var share = "I scored " + score + "/" + qs.length + " (" + pct + "%) in a free " + name + " on Pakistan MCQs. Try it: " + rt.dataset.site + "random-test/";
+      var wrongN = qs.length - score;
+      rt.innerHTML = '<div class="result"><p class="rt-name">' + esc(name) + '</p><div class="big">' + score + " / " + qs.length + "</div><p>" + pct + "% · " + msg + "</p>" +
+        weakHtml +
+        '<p class="res-btns"><a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(share) + '">Share on WhatsApp</a> ' +
+        '<button type="button" class="btn gold" id="rt-again">Take another test</button> ' +
+        (wrongN ? '<a class="btn ghost" href="' + href("mistakes/") + '">Revise my mistakes</a>' : "") + "</p></div>" +
         qs.map(function (m, i) {
           var ok = picks[i] === m.a;
           return '<article class="mcq"><p class="q">' + (ok ? "✅" : "❌") + " Q" + (i + 1) + ". " + esc(m.q) + "</p><ol class='opts'>" +
@@ -155,10 +276,79 @@
             }).join("") + "</ol>" + (picks[i] === -1 ? "<p class='small'>Not answered.</p>" : "") +
             "<p>" + esc(m.e) + "</p></article>";
         }).join("");
-      document.getElementById("rt-again").onclick = function () { startTest(d, subj); };
-      window.scrollTo(0, rt.offsetTop - 70);
+      document.getElementById("rt-again").onclick = function () { startTest(d, mode); };
+      window.scrollTo(0, rt.offsetTop - 80);
     }
     render();
     timerId = setInterval(tick, 1000);
+    window.scrollTo(0, rt.offsetTop - 80);
   }
+
+  // ---------- My Mistakes & Progress page ----------
+  var mkEl = document.getElementById("mk");
+  if (mkEl) load(mkEl.dataset.src).then(function (d) {
+    var p = getP(), ids = Object.keys(p), s = streak();
+    var okN = ids.filter(function (k) { return p[k]; }).length, wrongIds = ids.filter(function (k) { return !p[k]; });
+    var byId = {}; d.mcqs.forEach(function (m) { byId[m.s + "-" + m.n] = m; });
+    var preview = /index\.html$/.test(mkEl.dataset.base);
+    if (!ids.length) {
+      mkEl.innerHTML = '<div class="empty"><h2>No answers yet</h2><p>Solve some MCQs or take a test. Every question you get wrong will be saved here so you can practice it again.</p>' +
+        '<p><a class="btn gold" href="' + href("random-test/") + '">Start a free test</a> <a class="btn ghost" href="' + href("subjects/") + '">Practice by subject</a></p></div>';
+      return;
+    }
+    var stats = '<div class="mk-stats"><div><b>' + flame + " " + s.c + "</b><span>Day streak (best " + (s.b || s.c) + ")</span></div>" +
+      "<div><b>" + ids.length + "</b><span>MCQs solved</span></div>" +
+      "<div><b>" + Math.round(okN / ids.length * 100) + "%</b><span>Correct</span></div>" +
+      "<div><b>" + wrongIds.length + "</b><span>Mistakes to revise</span></div></div>";
+    // accuracy per subject
+    var per = {};
+    ids.forEach(function (k) { var sl = k.replace(/-\d+$/, ""); per[sl] = per[sl] || { r: 0, t: 0 }; per[sl].t++; if (p[k]) per[sl].r++; });
+    var subs = Object.keys(per).filter(function (sl) { return d.subjects[sl]; }).sort(function (a, b) { return per[a].r / per[a].t - per[b].r / per[b].t; });
+    var bars = subs.map(function (sl, i) {
+      var pc = Math.round(per[sl].r / per[sl].t * 100);
+      return '<a class="bar-row' + (i === 0 && pc < 60 ? " weakest" : "") + '" href="' + pageUrl(mkEl.dataset.base, sl, 1, preview) + '">' +
+        "<span>" + esc(d.subjects[sl]) + (i === 0 && pc < 60 ? " <em>weakest</em>" : "") + "</span>" +
+        '<span class="pbar"><i style="width:' + pc + '%"></i></span><b>' + pc + "%</b></a>";
+    }).join("");
+    var list = wrongIds.map(function (k) { return byId[k]; }).filter(Boolean);
+    var cards = list.map(function (m) {
+      return '<article class="mcq mk-card" data-a="' + m.a + '" data-id="' + m.s + "-" + m.n + '">' +
+        '<h3 class="q"><span class="num">Q' + m.n + ".</span> " + esc(m.q) + "</h3>" +
+        '<a class="tag" href="' + pageUrl(mkEl.dataset.base, m.s, m.p, preview) + "#q" + m.n + '">' + esc(d.subjects[m.s]) + "</a>" +
+        "<ol class='opts'>" + m.o.map(function (o, i) {
+          return '<li><button type="button" class="opt" data-i="' + i + '"><b>' + L[i] + "</b> " + esc(o) + "</button></li>";
+        }).join("") + "</ol>" +
+        '<details class="ans"><summary>Show answer &amp; explanation</summary><p class="right">✔ Correct answer: <strong>' +
+        L[m.a] + ". " + esc(m.o[m.a]) + "</strong></p><p>" + esc(m.e) + "</p></details></article>";
+    }).join("");
+    mkEl.innerHTML = stats + "<h2>Your subjects</h2><div class='bars'>" + bars + "</div>" +
+      "<h2>Your mistakes <span class='count'>" + list.length + "</span></h2>" +
+      (list.length ? "<p class='small'>Answer them again. When you get one right, it leaves this list.</p>" + cards +
+        '<p><button type="button" class="btn ghost" id="mk-clear">Clear all saved progress</button></p>'
+        : '<div class="empty"><p><b>No mistakes left — great work!</b></p><p><a class="btn gold" href="' + href("random-test/") + '">Take another test</a></p></div>');
+    var clr = document.getElementById("mk-clear");
+    if (clr) clr.onclick = function () {
+      if (confirm("Delete all your saved answers and mistakes on this device?")) { setJ(KEY, {}); location.reload(); }
+    };
+  });
+
+  // ---------- install as an app (PWA) ----------
+  var sw = document.body.dataset.sw;
+  if (sw && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    navigator.serviceWorker.register(sw).catch(function () {});
+  }
+  var installEvt = null;
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault(); installEvt = e;
+    document.querySelectorAll(".install-btn").forEach(function (b) { b.hidden = false; });
+  });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest(".install-btn");
+    if (!b || !installEvt) return;
+    installEvt.prompt();
+    installEvt.userChoice.then(function () {
+      installEvt = null;
+      document.querySelectorAll(".install-btn").forEach(function (x) { x.hidden = true; });
+    });
+  });
 })();
