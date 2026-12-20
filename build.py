@@ -483,18 +483,18 @@ def build_home():
     head = f"""<section class="hero"><div class="wrap hero-grid">
 <div class="hero-text">
 <h1>Free MCQs for <span>PPSC, FPSC &amp; NTS</span> tests</h1>
+<form class="search hero-search" role="search" onsubmit="return false"><label for="q" class="sr">Search MCQs</label>
+{icon("search", "ico s-ico")}<input id="q" type="search" placeholder="Search any MCQ… e.g. Lahore Resolution" autocomplete="off" data-src="{link(depth, 'assets/all.json')}" data-base="{link(depth, '')}">
+<div id="results" class="results"></div></form>
 <p class="pick-label">Which test are you preparing for?</p>
 <div class="picks">{pick}</div>
 <p class="hero-btns"><a class="btn gold big" href="{link(depth, 'random-test/')}">{icon("play", "ico sm")} Start free test – no sign-up</a></p>
-<ul class="trust"><li>{icon("check", "ico sm")} Every answer explained</li><li>{icon("check", "ico sm")} {len(ALL)}+ MCQs</li><li>{icon("check", "ico sm")} Works on mobile</li></ul>
+<nav class="quick" aria-label="Quick links"><a href="{link(depth, 'daily-mcqs/')}">{icon("calendar", "ico sm")} Daily MCQs</a><a href="{link(depth, 'mistakes/')}">{icon("flame", "ico sm")} My Mistakes</a><a href="{link(depth, 'tests/')}">{icon("test", "ico sm")} All Tests</a></nav>
 </div>
 <div class="hero-subjects"><p class="demo-label">Practice by subject</p>{hero_subj}</div>
 </div>
 <div class="wrap stats">{stats_html}</div></section>"""
-    body = f"""<form class="search page-search" role="search" onsubmit="return false"><label for="q" class="sr">Search MCQs</label>
-{icon("search", "ico s-ico")}<input id="q" type="search" placeholder="Search any MCQ… e.g. Lahore Resolution, Excel" autocomplete="off" data-src="{link(depth, 'assets/all.json')}" data-base="{link(depth, '')}">
-<div id="results" class="results"></div></form>
-<div id="progress" class="progress-box" hidden></div>
+    body = f"""<div id="progress" class="progress-box" hidden></div>
 <h2>Prepare for your test</h2>
 <div class="chips">{test_chips}</div>
 {ad_slot()}
