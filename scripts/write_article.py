@@ -62,6 +62,12 @@ Return ONLY JSON in this shape:
 Write 6-9 sections, 1300-1800 words in total, and 4-6 FAQs."""
 
 
+def ask(prompt, temperature=0.7):
+    """call_gemini already returns the JSON answer as Python data."""
+    out = ai.call_gemini(prompt, temperature=temperature)
+    return ai.parse_json(out) if isinstance(out, str) else out
+
+
 def slugify(t):
     s = re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-")
     return re.sub(r"-+", "-", s)[:70].strip("-")
@@ -106,15 +112,15 @@ def review(a):
               "official ones). Rewrite those sentences to be safe and general (for example: 'check the official "
               "advertisement for the exact number'). Fix any grammar mistakes. Keep everything else, the same JSON keys "
               "and the same length. Return ONLY the corrected JSON.\n\n" + json.dumps(a, ensure_ascii=False))
-    b = ai.parse_json(ai.call_gemini(prompt, temperature=0.2))
+    b = ask(prompt, temperature=0.2)
     return b if isinstance(b, dict) and valid(b) else a
 
 
 def write(prompt):
-    a = ai.parse_json(ai.call_gemini(prompt, temperature=0.7))
+    a = ask(prompt, temperature=0.7)
     if not isinstance(a, dict) or not valid(a):
-        a = ai.parse_json(ai.call_gemini(prompt + "\n\nIMPORTANT: the last answer was too short or broken. "
-                                         "Follow the JSON shape exactly and write at least 1300 words.", temperature=0.7))
+        a = ask(prompt + "\n\nIMPORTANT: the last answer was too short or broken. "
+                                         "Follow the JSON shape exactly and write at least 1300 words.", temperature=0.7)
     if not isinstance(a, dict) or not valid(a):
         raise RuntimeError("Article was not valid")
     return review(a)
@@ -236,10 +242,10 @@ def main():
     titles = {ai.norm(x.get("topic", "")) for x in arts}
     todo = [t for t in topics["general"] if ai.norm(t) not in titles]
     if not todo:   # list finished -> ask for fresh topic ideas
-        ideas = ai.parse_json(ai.call_gemini(
+        ideas = ask(
             "Suggest 10 new, useful article topics (titles) for Pakistani students preparing for government job and "
             "entry tests (PPSC, FPSC, NTS, police, teaching, banking). Avoid these: " + "; ".join(topics["general"]) +
-            '\nReturn ONLY JSON: ["title", ...]', temperature=0.9))
+            '\nReturn ONLY JSON: ["title", ...]', temperature=0.9)
         new = [i for i in ideas if isinstance(i, str) and ai.norm(i) not in titles][:10]
         topics["general"].extend(new)
         TOPICS.write_text(json.dumps(topics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

@@ -32,7 +32,7 @@ jobs:
           python-version: "3.12"
 
       - name: Add new MCQs (only on the daily schedule or a manual run)
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && github.event.inputs.article == ''
         continue-on-error: true   # if the AI fails one day, the website still deploys
         timeout-minutes: 30
         env:
