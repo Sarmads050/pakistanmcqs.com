@@ -10,7 +10,7 @@ How it works (simple):
  4. Removes duplicates and broken questions, then saves the good ones.
 
 Needs: environment variable GEMINI_API_KEY (free key from Google AI Studio).
-Optional: GEMINI_MODEL (default gemini-2.5-flash), MCQS_PER_DAY (default 10).
+Optional: GEMINI_MODEL (default: newest available Gemini flash model), MCQS_PER_DAY (default 10).
 Standard library only — no pip install needed.
 """
 import json
@@ -27,9 +27,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL = os.environ.get("GEMINI_MODEL", "").strip()   # empty = choose automatically
 COUNT = int(os.environ.get("MCQS_PER_DAY", "10"))
-URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
+URL = ""
 
 TOPICS = {
     "pakistan-studies": "Pakistan Movement (1857-1947), constitutional history, geography (rivers, passes, dams, mountains, deserts), provinces, national symbols, important personalities, economy, CPEC, foreign relations",
@@ -46,28 +46,55 @@ def norm(s):
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
 
-def pick_model():
-    """Google retires old model names. If ours is gone, find a working 'flash' model automatically."""
+CANDIDATES = []   # models to try, best first
+
+
+def set_model(name):
     global MODEL, URL
+    MODEL = name
+    URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
+
+
+def pick_model():
+    """Google retires old model names. Build a list of working 'flash' models, best first."""
     req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
                                  headers={"x-goog-api-key": API_KEY})
     with urllib.request.urlopen(req, timeout=60) as r:
         models = json.loads(r.read()).get("models", [])
     names = [m["name"].split("/", 1)[-1] for m in models
              if "generateContent" in m.get("supportedGenerationMethods", [])]
-    if MODEL in names:
-        return
+
     def score(n):
         # prefer stable (non-preview) flash models with the highest version number
         nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", n)[:1]] or [0]
-        return ("flash" in n, "lite" not in n, "preview" not in n and "exp" not in n, nums[0], "latest" in n)
-    candidates = [n for n in names if n.startswith("gemini") and "flash" in n
-                  and not any(x in n for x in ("image", "tts", "audio", "live", "embedding", "thinking"))]
-    if not candidates:
+        return ("preview" not in n and "exp" not in n, nums[0], "lite" not in n, "latest" in n)
+
+    flash = [n for n in names if n.startswith("gemini") and "flash" in n
+             and not any(x in n for x in ("image", "tts", "audio", "live", "embedding"))]
+    CANDIDATES[:] = sorted(flash, key=score, reverse=True)
+    if MODEL in CANDIDATES:   # a model chosen in GEMINI_MODEL goes first
+        CANDIDATES.remove(MODEL)
+        CANDIDATES.insert(0, MODEL)
+    elif MODEL:
+        CANDIDATES.insert(0, MODEL)
+    if not CANDIDATES:
         raise RuntimeError("No usable Gemini model found. Available: " + ", ".join(names[:30]))
-    MODEL = max(candidates, key=score)
-    URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
-    print(f"Using Gemini model: {MODEL}")
+    set_model(CANDIDATES[0])
+    print("Model order:", ", ".join(CANDIDATES[:6]))
+
+
+def next_model(error_text):
+    """Switch to the model Google suggests in its error message, or to the next one in our list."""
+    if MODEL in CANDIDATES:
+        CANDIDATES.remove(MODEL)
+    m = re.search(r"use models/([\w.-]+)", error_text)
+    if m and m.group(1) != MODEL:
+        CANDIDATES.insert(0, m.group(1))
+    if not CANDIDATES:
+        return False
+    set_model(CANDIDATES[0])
+    print("Switching to model:", MODEL)
+    return True
 
 
 def call_gemini(prompt, temperature=0.8):
@@ -75,23 +102,31 @@ def call_gemini(prompt, temperature=0.8):
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": temperature, "responseMimeType": "application/json"},
     }).encode()
-    for attempt in range(4):
+    attempt = 0
+    while attempt < 4:
         req = urllib.request.Request(URL, data=body, headers={
             "Content-Type": "application/json", "x-goog-api-key": API_KEY})
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
+            with urllib.request.urlopen(req, timeout=180) as r:
                 data = json.loads(r.read())
-            text = data["candidates"][0]["content"]["parts"][0]["text"]
+            parts = data["candidates"][0]["content"]["parts"]
+            text = [p["text"] for p in parts if "text" in p and not p.get("thought")][-1]
             return json.loads(text)
         except urllib.error.HTTPError as e:
+            msg = e.read()[:800].decode("utf-8", "replace")
+            # 404/400 = this model is gone or not allowed -> try another model
+            if e.code in (400, 403, 404) and "model" in msg.lower() and next_model(msg):
+                continue
             # 429 = too many requests, 5xx = server busy -> wait and retry
             if e.code in (429, 500, 502, 503, 504) and attempt < 3:
-                time.sleep(20 * (attempt + 1))
+                attempt += 1
+                time.sleep(20 * attempt)
                 continue
-            print("Gemini error:", e.code, e.read()[:500].decode("utf-8", "replace"))
+            print("Gemini error:", e.code, msg)
             raise
         except (KeyError, IndexError, json.JSONDecodeError):
-            if attempt < 3:
+            attempt += 1
+            if attempt < 4:
                 time.sleep(5)
                 continue
             raise
