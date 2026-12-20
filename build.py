@@ -476,8 +476,6 @@ def build_home():
     stats_html = "".join(f'<div><b>{esc(n)}</b><span>{esc(l)}</span></div>' for n, l in stats)
     head = f"""<section class="hero"><div class="wrap hero-grid">
 <div class="hero-text">
-<div id="welcome" class="welcome" hidden></div>
-<p class="eyebrow">{icon("check", "ico sm")} {fresh}</p>
 <h1>Free MCQs for <span>PPSC, FPSC &amp; NTS</span> tests</h1>
 <p class="pick-label">Which test are you preparing for?</p>
 <div class="picks">{pick}</div>
