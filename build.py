@@ -468,6 +468,12 @@ def build_home():
     new_today = sum(1 for m in ALL if m["added"] == last_day) if last_day == TODAY else 0
     fresh = (f'<b>{new_today} new MCQs today</b> · Free · No sign-up' if new_today
              else "Free · No sign-up · Mobile friendly")
+    hero_subj = ""
+    for sj in SUBJECTS:
+        n_new = sum(1 for m in MCQS[sj["slug"]] if m["added"] == TODAY)
+        badge = f'<span class="hs-new">+{n_new} new</span>' if n_new else ""
+        hero_subj += (f'<a class="hs-row" href="{link(depth, page_path(sj["slug"], 1))}"><span class="hs-ic">{icon(sj["slug"])}</span>'
+                      f'<span class="hs-name">{esc(sj["name"])}</span>{badge}<span class="hs-count">{len(MCQS[sj["slug"]])} MCQs</span></a>')
     main_tests = ["ppsc", "fpsc", "nts", "kppsc", "spsc", "etea"]
     pick = "".join(f'<a class="pick" href="{link(depth, "random-test/")}#{t["slug"]}"><b>{esc(t["short"])}</b>'
                    f'<small>Mock test</small></a>' for sl in main_tests for t in TESTS if t["slug"] == sl)
@@ -482,15 +488,13 @@ def build_home():
 <p class="hero-btns"><a class="btn gold big" href="{link(depth, 'random-test/')}">{icon("play", "ico sm")} Start free test – no sign-up</a></p>
 <ul class="trust"><li>{icon("check", "ico sm")} Every answer explained</li><li>{icon("check", "ico sm")} {len(ALL)}+ MCQs</li><li>{icon("check", "ico sm")} Works on mobile</li></ul>
 </div>
-<div class="hero-demo"><p class="demo-label">Try one now – tap an answer</p>{mcq_html(demo, depth, heading="h2")}</div>
+<div class="hero-subjects"><p class="demo-label">Practice by subject</p>{hero_subj}</div>
 </div>
 <div class="wrap stats">{stats_html}</div></section>"""
     body = f"""<form class="search page-search" role="search" onsubmit="return false"><label for="q" class="sr">Search MCQs</label>
 {icon("search", "ico s-ico")}<input id="q" type="search" placeholder="Search any MCQ… e.g. Lahore Resolution, Excel" autocomplete="off" data-src="{link(depth, 'assets/all.json')}" data-base="{link(depth, '')}">
 <div id="results" class="results"></div></form>
 <div id="progress" class="progress-box" hidden></div>
-<h2>Practice by subject</h2>
-<div class="grid">{subj_cards}</div>
 <h2>Prepare for your test</h2>
 <div class="chips">{test_chips}</div>
 {ad_slot()}
