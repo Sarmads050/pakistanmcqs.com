@@ -48,6 +48,41 @@ MCQS = load_mcqs()
 ALL = [m for s in SUBJECTS for m in MCQS[s["slug"]]]
 
 
+# ---------- icons (simple line icons, drawn with SVG) ----------
+_ICON_PATHS = {
+    "pakistan-studies": '<path d="M5 21V4"/><path d="M5 4h11l-2.5 4L16 12H5"/>',
+    "general-knowledge": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>',
+    "islamiat": '<path d="M20 14.5A8 8 0 1 1 10.5 4a6.5 6.5 0 0 0 9.5 10.5z"/><path d="M17 4.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/>',
+    "everyday-science": '<path d="M9 3h6"/><path d="M10 3v6.5L4.8 18.2A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.8L14 9.5V3"/><path d="M7.5 15h9"/>',
+    "english": '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23"/><path d="M9 8h7M9 12h5"/>',
+    "computer": '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+    "urdu": '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    "math-reasoning": '<rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M8 6.5h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18.5h.01M12 18.5h.01M16 18.5h.01"/>',
+    "test": '<path d="M9 3h6v3H9z"/><path d="M8 4.5H6a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1h-2"/><path d="M9 12l2 2 4-4"/>',
+    "clock": '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/>',
+    "calendar": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    "search": '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+    "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+}
+
+
+def icon(name, cls="ico"):
+    d = _ICON_PATHS.get(name, _ICON_PATHS["test"])
+    return (f'<svg class="{cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" '
+            f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{d}</svg>')
+
+
+LOGO = ('<svg class="logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/>'
+        '<path d="M9 16.5l4.5 4.5L23 11.5" fill="none" stroke="#0a5c33" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+
+def page_head(depth, crumbs, title, lead="", extra="", ic=None):
+    ico = f'<span class="head-ico">{icon(ic)}</span>' if ic else ""
+    return (f'<section class="pagehead"><div class="wrap">{crumb_html(depth, crumbs)}'
+            f'<div class="head-row">{ico}<div><h1>{title}</h1>'
+            + (f'<p class="lead">{lead}</p>' if lead else "") + f'{extra}</div></div></div></section>')
+
+
 # ---------- URL helpers ----------
 def page_path(subject, page):
     return f"subjects/{subject}/" + ("" if page == 1 else f"page-{page}/")
@@ -96,7 +131,7 @@ def crumb_html(depth, items):
     return '<nav class="crumbs" aria-label="Breadcrumb">' + " › ".join(parts) + "</nav>"
 
 
-def layout(path, title, desc, body, schemas=(), og_type="website"):
+def layout(path, title, desc, body, schemas=(), og_type="website", head=""):
     depth = path.count("/")
     a = lambda p: link(depth, p)
     canonical = absurl(path)
@@ -107,7 +142,9 @@ def layout(path, title, desc, body, schemas=(), og_type="website"):
     nav_subjects = "".join(f'<a href="{a(page_path(s["slug"], 1))}">{esc(s["name"])}</a>' for s in SUBJECTS)
     insta = ""
     if SITE.get("instagram"):
-        insta = f' · <a href="{esc(SITE["instagram"])}" rel="noopener" target="_blank">Instagram</a>'
+        insta = f'<a href="{esc(SITE["instagram"])}" rel="noopener" target="_blank">Instagram</a>'
+    foot_subjects = "".join(f'<a href="{a(page_path(s["slug"], 1))}">{esc(s["name"])}</a>' for s in SUBJECTS)
+    foot_tests = "".join(f'<a href="{a("tests/" + t["slug"] + "/")}">{esc(t["short"])} Test Preparation</a>' for t in TESTS[:7])
     schema_html = "\n".join(ld(s) for s in schemas)
     verify = ""
     if SITE.get("google_site_verification"):
@@ -121,7 +158,7 @@ def layout(path, title, desc, body, schemas=(), og_type="website"):
 <meta name="description" content="{esc(desc)}">
 <link rel="canonical" href="{canonical}">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
-<meta name="theme-color" content="#0b6b3a">
+<meta name="theme-color" content="#0a5c33">
 <meta property="og:type" content="{og_type}">
 <meta property="og:site_name" content="{esc(NAME)}">
 <meta property="og:title" content="{esc(title)}">
@@ -134,7 +171,10 @@ def layout(path, title, desc, body, schemas=(), og_type="website"):
 <meta name="twitter:image" content="{BASE}/assets/og.png">
 <link rel="apple-touch-icon" href="{a('assets/icon.png')}">
 {verify}
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✅</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230a5c33'/><path d='M9 16.5l4.5 4.5L23 11.5' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="{a('assets/style.css')}">
 {adsense}
 {schema_html}
@@ -143,25 +183,34 @@ def layout(path, title, desc, body, schemas=(), og_type="website"):
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap bar">
-    <a class="logo" href="{a('')}"><span>✅</span> {esc(NAME)}</a>
-    <button class="menu-btn" aria-expanded="false" aria-controls="menu">☰ Menu</button>
+    <a class="logo" href="{a('')}">{LOGO}<span>Pakistan <b>MCQs</b></span></a>
+    <button class="menu-btn" aria-expanded="false" aria-controls="menu" aria-label="Open menu"><span></span><span></span><span></span></button>
     <nav id="menu" class="menu" aria-label="Main">
-      {nav_subjects}
+      <a href="{a('subjects/')}">Subjects</a>
       <a href="{a('daily-mcqs/')}">Daily MCQs</a>
       <a href="{a('tests/')}">Tests</a>
       <a class="cta" href="{a('random-test/')}">Take a Test</a>
     </nav>
   </div>
 </header>
+{head}
 <main id="main" class="wrap">
 {body}
 </main>
 <footer class="foot">
-  <div class="wrap">
-    <p><strong>{esc(NAME)}</strong> — {esc(SITE['tagline'])}.</p>
-    <p class="links"><a href="{a('about/')}">About</a> · <a href="{a('contact/')}">Contact</a> · <a href="{a('privacy-policy/')}">Privacy Policy</a> · <a href="{a('terms/')}">Terms</a> · <a href="{a('disclaimer/')}">Disclaimer</a>{insta}</p>
-    <p class="small">We are an independent study website and are not connected with NTS, PPSC, FPSC or any other testing body. Always check the official advertisement for the latest syllabus.</p>
-    <p class="small">© {date.today().year} {esc(NAME)}</p>
+  <div class="wrap foot-grid">
+    <div class="foot-brand">
+      <a class="logo" href="{a('')}">{LOGO}<span>Pakistan <b>MCQs</b></span></a>
+      <p>{esc(SITE['tagline'])}. New MCQs every day.</p>
+      <a class="btn gold" href="{a('random-test/')}">Take a free test</a>
+    </div>
+    <div><h4>Subjects</h4>{foot_subjects}</div>
+    <div><h4>Tests</h4>{foot_tests}</div>
+    <div><h4>Website</h4><a href="{a('daily-mcqs/')}">Daily MCQs</a><a href="{a('about/')}">About</a><a href="{a('contact/')}">Contact</a><a href="{a('privacy-policy/')}">Privacy Policy</a><a href="{a('terms/')}">Terms</a><a href="{a('disclaimer/')}">Disclaimer</a>{insta}</div>
+  </div>
+  <div class="wrap foot-bottom">
+    <p>We are an independent study website and are not connected with NTS, PPSC, FPSC or any other testing body. Always check the official advertisement for the latest syllabus.</p>
+    <p>© {date.today().year} {esc(NAME)}</p>
   </div>
 </footer>
 <script src="{a('assets/app.js')}" defer></script>
@@ -291,19 +340,21 @@ def build_subject_pages():
                 if i == 9:
                     body_parts.append(ad_slot())
             others = "".join(
-                f'<a class="chip" href="{link(depth, page_path(o["slug"], 1))}">{o["icon"]} {esc(o["name"])}</a>'
+                f'<a class="chip" href="{link(depth, page_path(o["slug"], 1))}">{icon(o["slug"], "ico sm")} {esc(o["name"])}</a>'
                 for o in SUBJECTS if o["slug"] != s["slug"]
             )
-            body = f"""{crumb_html(depth, crumbs)}
-<h1>{s['icon']} {esc(s['name'])} MCQs{esc(suffix)}</h1>
-<p class="lead">{esc(s['desc'])} Tap an option to check your answer. Every question has a short explanation so you learn the reason, not just the answer.</p>
-<p class="meta">Questions {first}–{last} of {len(items)} · Updated {TODAY} · <a href="{link(depth, 'random-test/')}#{s['slug']}">Timed {esc(s['name'])} test</a></p>
+            head = page_head(depth, crumbs, f"{esc(s['name'])} MCQs{esc(suffix)}",
+                             f"{esc(s['desc'])} Tap an option to check your answer — every question has a short explanation.",
+                             f'<div class="head-meta"><span>Questions {first}–{last} of {len(items)}</span><span>Updated {TODAY}</span>'
+                             f'<a class="btn gold sm" href="{link(depth, "random-test/")}#{s["slug"]}">{icon("clock")} Timed {esc(s["name"])} test</a></div>',
+                             ic=s["slug"])
+            body = f"""
 {SCOREBAR}
 {"".join(body_parts)}
 {pager}
 <section class="more"><h2>Practice other subjects</h2><div class="chips">{others}</div>
 <p><a class="btn" href="{link(depth, 'random-test/')}#{s['slug']}">Take a timed {esc(s['name'])} test →</a></p></section>"""
-            write(path, layout(path, title, desc, body,
+            write(path, layout(path, title, desc, body, head=head, schemas=
                                [breadcrumbs(crumbs), quiz_schema(chunk, f"{s['name']} MCQs{suffix}", path)]))
 
 
@@ -311,33 +362,33 @@ def build_subjects_index():
     path = "subjects/"
     depth = 1
     cards = "".join(
-        f'<a class="card" href="{link(depth, page_path(s["slug"], 1))}"><span class="ic">{s["icon"]}</span>'
+        f'<a class="card" href="{link(depth, page_path(s["slug"], 1))}"><span class="ic">{icon(s["slug"])}</span>'
         f'<h2>{esc(s["name"])}</h2><p>{esc(s["desc"])}</p><span class="count">{len(MCQS[s["slug"]])} MCQs</span></a>'
         for s in SUBJECTS
     )
     crumbs = [("Home", ""), ("Subjects", path)]
-    body = f"""{crumb_html(depth, crumbs)}<h1>All Subjects</h1>
-<p class="lead">Choose a subject and start practicing. All MCQs come with answers and simple explanations.</p>
+    head = page_head(depth, crumbs, "All Subjects", "Choose a subject and start practicing. All MCQs come with answers and simple explanations.")
+    body = f"""
 <div class="grid">{cards}</div>"""
     write(path, layout(path, f"All Subjects – MCQs with Answers | {NAME}",
                        "Practice MCQs subject-wise: Pakistan Studies, General Knowledge, Islamiat, Everyday Science, English, Computer and Math.",
-                       body, [breadcrumbs(crumbs)]))
+                       body, [breadcrumbs(crumbs)], head=head))
 
 
 def build_tests():
     depth = 1
     cards = "".join(
-        f'<a class="card" href="{link(depth, "tests/" + t["slug"] + "/")}"><span class="ic">📋</span>'
+        f'<a class="card" href="{link(depth, "tests/" + t["slug"] + "/")}"><span class="ic">{icon("test")}</span>'
         f'<h2>{esc(t["short"])}</h2><p><b>{esc(t["name"])}</b><br>{esc(t["type"])}</p></a>'
         for t in TESTS
     )
     crumbs = [("Home", ""), ("Tests", "tests/")]
-    body = f"""{crumb_html(depth, crumbs)}<h1>Testing Services &amp; Commissions in Pakistan</h1>
-<p class="lead">Pick your test to see its usual pattern, the subjects you should prepare and sample MCQs.</p>
+    head = page_head(depth, crumbs, "Testing Services &amp; Commissions in Pakistan", "Pick your test to see its usual pattern, the subjects you should prepare and sample MCQs.", ic="test")
+    body = f"""
 <div class="grid">{cards}</div>"""
     write("tests/", layout("tests/", f"Pakistan Testing Services: NTS, PPSC, FPSC, ETEA & more | {NAME}",
                            "Guide to the main testing services and public service commissions in Pakistan with test patterns and practice MCQs.",
-                           body, [breadcrumbs(crumbs)]))
+                           body, [breadcrumbs(crumbs)], head=head))
 
     for t in TESTS:
         path = f"tests/{t['slug']}/"
@@ -346,7 +397,7 @@ def build_tests():
         rnd = random.Random(t["slug"])
         sample = rnd.sample(pool, min(10, len(pool)))
         subj_links = "".join(
-            f'<a class="chip" href="{link(depth, page_path(sl, 1))}">{SUBJ[sl]["icon"]} {esc(SUBJ[sl]["name"])}</a>'
+            f'<a class="chip" href="{link(depth, page_path(sl, 1))}">{icon(sl, "ico sm")} {esc(SUBJ[sl]["name"])}</a>'
             for sl in t["subjects"]
         )
         faqs = [
@@ -359,9 +410,9 @@ def build_tests():
              "and take a timed 20-question test to build speed. Check the official advertisement for the exact syllabus."),
         ]
         crumbs = [("Home", ""), ("Tests", "tests/"), (t["short"], path)]
-        body = f"""{crumb_html(depth, crumbs)}
-<h1>{esc(t['short'])} Test Preparation – MCQs, Pattern &amp; Syllabus</h1>
-<p class="lead"><b>{esc(t['name'])}</b> ({esc(t['type'])}). {esc(t['about'])}</p>
+        head = page_head(depth, crumbs, f"{esc(t['short'])} Test Preparation – MCQs, Pattern &amp; Syllabus",
+                         f"<b>{esc(t['name'])}</b> · {esc(t['type'])}", ic="test")
+        body = f"""<h2>About {esc(t['short'])}</h2><p>{esc(t['about'])}</p>
 <h2>{esc(t['short'])} test pattern</h2><p>{esc(t['pattern'])}</p>
 <h2>Subjects to prepare</h2><div class="chips">{subj_links}</div>
 <h2>{esc(t['short'])} practice MCQs</h2>
@@ -372,13 +423,13 @@ def build_tests():
 <p class="small">{esc(NAME)} is an independent study website and is not affiliated with {esc(t['name'])}. Please confirm dates and syllabus from the official website or advertisement.</p>"""
         write(path, layout(path, f"{t['short']} Test Preparation: MCQs, Pattern & Syllabus | {NAME}",
                            f"Free {t['short']} ({t['name']}) test preparation: test pattern, subjects to prepare and practice MCQs with answers and explanations.",
-                           body, [breadcrumbs(crumbs), faq_schema(faqs), quiz_schema(sample, f"{t['short']} practice MCQs", path)]))
+                           body, [breadcrumbs(crumbs), faq_schema(faqs), quiz_schema(sample, f"{t['short']} practice MCQs", path)], head=head))
 
 
 def build_home():
     depth = 0
     subj_cards = "".join(
-        f'<a class="card" href="{link(depth, page_path(s["slug"], 1))}"><span class="ic">{s["icon"]}</span>'
+        f'<a class="card" href="{link(depth, page_path(s["slug"], 1))}"><span class="ic">{icon(s["slug"])}</span>'
         f'<h3>{esc(s["name"])}</h3><span class="count">{len(MCQS[s["slug"]])} MCQs</span></a>'
         for s in SUBJECTS
     )
@@ -400,16 +451,24 @@ def build_home():
                   "description": SITE["tagline"]}
     if SITE.get("instagram"):
         org_schema["sameAs"] = [SITE["instagram"]]
-    body = f"""<section class="hero">
-<h1>Free MCQs for Pakistani Job &amp; Entry Tests</h1>
-<p class="lead">{len(ALL)}+ MCQs with answers and <b>easy explanations</b> for NTS, PPSC, FPSC, KPPSC, SPSC, BPSC, ETEA, OTS and PTS. No sign-up. Works great on mobile.</p>
-<p><a class="btn big" href="{link(depth, 'random-test/')}">Start a 20-question test</a>
-<a class="btn ghost" href="{link(depth, 'subjects/')}">Browse subjects</a></p>
+    demo = next((m for m in MCQS["pakistan-studies"] if m["n"] == 1), ALL[0])
+    stats = [(f"{len(ALL)}+", "MCQs with answers"), (str(len(SUBJECTS)), "Subjects"), (str(len(TESTS)), "Test guides"), ("10", "New MCQs daily")]
+    stats_html = "".join(f'<div><b>{esc(n)}</b><span>{esc(l)}</span></div>' for n, l in stats)
+    head = f"""<section class="hero"><div class="wrap hero-grid">
+<div class="hero-text">
+<p class="eyebrow">{icon("check", "ico sm")} Free · No sign-up · Mobile friendly</p>
+<h1>Pass your <span>job test</span> with daily MCQs</h1>
+<p class="lead">MCQs with answers and <b>easy explanations</b> for NTS, PPSC, FPSC, KPPSC, SPSC, BPSC, ETEA, OTS and PTS.</p>
 <form class="search" role="search" onsubmit="return false"><label for="q" class="sr">Search MCQs</label>
-<input id="q" type="search" placeholder="Search MCQs… e.g. Lahore Resolution, Excel, synonym" autocomplete="off" data-src="{link(depth, 'assets/all.json')}" data-base="{link(depth, '')}">
+{icon("search", "ico s-ico")}<input id="q" type="search" placeholder="Search MCQs… e.g. Lahore Resolution, Excel" autocomplete="off" data-src="{link(depth, 'assets/all.json')}" data-base="{link(depth, '')}">
 <div id="results" class="results"></div></form>
-</section>
-<div id="progress" class="progress-box" hidden></div>
+<p class="hero-btns"><a class="btn gold big" href="{link(depth, 'random-test/')}">{icon("clock", "ico sm")} Start a 20-question test</a>
+<a class="btn outline" href="{link(depth, 'subjects/')}">Browse subjects</a></p>
+</div>
+<div class="hero-demo"><p class="demo-label">Try one now</p>{mcq_html(demo, depth, heading="h2")}</div>
+</div>
+<div class="wrap stats">{stats_html}</div></section>"""
+    body = f"""<div id="progress" class="progress-box" hidden></div>
 <h2>Practice by subject</h2>
 <div class="grid">{subj_cards}</div>
 <h2>Prepare for your test</h2>
@@ -421,7 +480,7 @@ def build_home():
 {faq_html(faqs)}"""
     write("", layout("", f"{NAME} – Free MCQs with Answers for NTS, PPSC, FPSC & ETEA Tests",
                      f"Free MCQs with answers and simple explanations for Pakistani job and entry tests: NTS, PPSC, FPSC, KPPSC, SPSC, BPSC, ETEA. Pakistan Studies, GK, Islamiat, English, Computer, Math.",
-                     body, [site_schema, org_schema, faq_schema(faqs)]))
+                     body, [site_schema, org_schema, faq_schema(faqs)], head=head))
 
 
 def build_daily():
@@ -442,15 +501,15 @@ def build_daily():
         parts.append("".join(mcq_html(m, depth, show_subject=True, heading="h3") for m in items))
     if not parts:
         parts.append("<p>New MCQs will appear here soon. Meanwhile, practice by subject.</p>")
-    body = f"""{crumb_html(depth, crumbs)}
-<h1>Daily MCQs – New Questions Every Day</h1>
-<p class="lead">New MCQs are added every day in a different subject. Bookmark this page and practice the newest questions daily — 10 minutes a day makes a big difference before your test.</p>
+    head = page_head(depth, crumbs, "Daily MCQs – New Questions Every Day",
+                     "New MCQs are added every day in a different subject. Bookmark this page — 10 minutes a day makes a big difference before your test.", ic="calendar")
+    body = f"""
 {SCOREBAR}
 {"".join(parts)}
 <p><a class="btn" href="{link(depth, 'random-test/')}">Take a timed 20-question test →</a></p>"""
     write(path, layout(path, f"Daily MCQs – New Questions Every Day | {NAME}",
                        "Practice the newest MCQs added daily for PPSC, FPSC, NTS, KPPSC, SPSC, BPSC and ETEA tests, with answers and easy explanations.",
-                       body, [breadcrumbs(crumbs), quiz_schema(shown[:30], "Daily MCQs", path)]))
+                       body, [breadcrumbs(crumbs), quiz_schema(shown[:30], "Daily MCQs", path)], head=head))
 
 
 def build_random_test():
@@ -458,9 +517,9 @@ def build_random_test():
     depth = 1
     crumbs = [("Home", ""), ("Random Test", path)]
     opts = "".join(f'<option value="{s["slug"]}">{esc(s["name"])}</option>' for s in SUBJECTS)
-    body = f"""{crumb_html(depth, crumbs)}
-<h1>Timed Practice Test (20 MCQs)</h1>
-<p class="lead">Get 20 random MCQs and 20 minutes, just like a real test. At the end you will see your score and the explanation of every question.</p>
+    head = page_head(depth, crumbs, "Timed Practice Test (20 MCQs)",
+                     "20 random MCQs and 20 minutes, just like a real test. At the end you see your score and the explanation of every question.", ic="clock")
+    body = f"""
 <div id="rt" class="rt" data-src="{link(depth, 'assets/all.json')}">
   <div class="rt-start">
     <label for="rt-subj">Subject:</label>
@@ -471,14 +530,15 @@ def build_random_test():
 </div>"""
     write(path, layout(path, f"Free Online Timed MCQ Test – 20 Questions | {NAME}",
                        "Take a free online timed test with 20 random MCQs from Pakistan Studies, GK, Islamiat, Science, English, Computer and Math. See your score and explanations.",
-                       body, [breadcrumbs(crumbs)]))
+                       body, [breadcrumbs(crumbs)], head=head))
 
 
 def static_page(path, title, h1, paras, desc):
     depth = path.count("/")
     crumbs = [("Home", ""), (h1, path)]
-    body = crumb_html(depth, crumbs) + f"<h1>{esc(h1)}</h1>" + "".join(paras)
-    write(path, layout(path, f"{title} | {NAME}", desc, body, [breadcrumbs(crumbs)]))
+    head = page_head(depth, crumbs, esc(h1))
+    body = '<div class="prose">' + "".join(paras) + "</div>"
+    write(path, layout(path, f"{title} | {NAME}", desc, body, [breadcrumbs(crumbs)], head=head))
 
 
 def build_static():
@@ -512,8 +572,9 @@ def build_static():
 
 
 def build_404():
-    body = (f"<h1>Page not found</h1><p>Sorry, this page does not exist. Try the <a href=\"{BASE}/\">home page</a> "
-            f"or start a <a href=\"{BASE}/random-test/\">practice test</a>.</p>")
+    body = (f'<div class="notfound"><div class="nf-code">404</div><h1>Page not found</h1>'
+            f'<p class="lead">Sorry, this page does not exist or has moved.</p>'
+            f'<p><a class="btn" href="{BASE}/">Go to home page</a> <a class="btn outline" href="{BASE}/random-test/">Take a practice test</a></p></div>')
     (DIST / "404.html").write_text(layout("404.html", f"Page not found | {NAME}", "Page not found.", body)
                                    .replace('<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">',
                                             '<meta name="robots" content="noindex">'), encoding="utf-8")
