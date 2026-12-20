@@ -120,7 +120,7 @@ def parse_json(text):
 SOURCES = []   # web pages Google Search used (kept in the log only)
 
 
-def call_gemini(prompt, temperature=0.8, search=False):
+def call_gemini(prompt, temperature=0.8, search=False, model=None):
     """search=True lets Gemini use Google Search (grounding). Errors with search are raised,
     so the caller can fall back to working without search."""
     cfg = {"temperature": temperature}
@@ -132,7 +132,8 @@ def call_gemini(prompt, temperature=0.8, search=False):
     body = json.dumps(payload).encode()
     attempt = 0
     while attempt < 4:
-        req = urllib.request.Request(URL, data=body, headers={
+        url = URL if not model else f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        req = urllib.request.Request(url, data=body, headers={
             "Content-Type": "application/json", "x-goog-api-key": API_KEY})
         try:
             with urllib.request.urlopen(req, timeout=240) as r:
@@ -148,8 +149,8 @@ def call_gemini(prompt, temperature=0.8, search=False):
             return parse_json(text)
         except urllib.error.HTTPError as e:
             msg = e.read()[:800].decode("utf-8", "replace")
-            if search and e.code in (400, 403):
-                raise   # search not allowed for this model/key -> caller works without search
+            if search and e.code in (400, 403, 404, 429):
+                raise   # search not allowed / free search quota used up -> caller tries another model
             # 404/400 = this model is gone or not allowed -> try another model
             if e.code in (400, 403, 404) and "model" in msg.lower() and next_model(msg):
                 continue
@@ -173,15 +174,29 @@ def call_gemini(prompt, temperature=0.8, search=False):
     raise RuntimeError("Gemini did not answer")
 
 
+SEARCH_MODEL = None   # the model whose Google Search worked today
+
+
 def try_search(prompt, temperature):
-    """Call with Google Search; if that fails, call again without search. Returns (result, used_search)."""
-    global USE_SEARCH
+    """Call with Google Search. The free search quota is different for each model, so if one model
+    refuses, try a few others (light models first). If none works, call again without search.
+    Returns (result, used_search)."""
+    global USE_SEARCH, SEARCH_MODEL
     if USE_SEARCH:
-        try:
-            return call_gemini(prompt, temperature, search=True), True
-        except Exception as e:   # quota over, not supported, bad JSON ...
-            print("Google Search step failed, continuing without search:", str(e)[:200])
-            USE_SEARCH = False
+        if SEARCH_MODEL:
+            order = [SEARCH_MODEL]
+        else:
+            lite = [m for m in CANDIDATES if "lite" in m]
+            order = [MODEL] + lite + [m for m in CANDIDATES if m not in lite and m != MODEL]
+        for m in order[:4]:
+            try:
+                out = call_gemini(prompt, temperature, search=True, model=m)
+                SEARCH_MODEL = m
+                return out, True
+            except Exception as e:   # quota over, not supported, bad JSON ...
+                print(f"Google Search with {m} failed: {str(e)[:120]}")
+        print("Google Search not available today, continuing without search.")
+        USE_SEARCH = False
     return call_gemini(prompt, temperature), False
 
 
