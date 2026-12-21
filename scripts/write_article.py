@@ -104,9 +104,13 @@ def valid(a):
     return ok and not NON_ENGLISH.search(json.dumps(a, ensure_ascii=False))
 
 
-def review(a):
+def review(a, source=""):
     """Second check: remove doubtful facts, keep the article's shape."""
-    prompt = ("You are a careful fact-checker for an education website in Pakistan. Below is an article as JSON. "
+    extra = ("" if not source else
+             "\nALSO: below is the official website text. Remove or make general every practical detail (payment method, "
+             "bank or app name, portal name, fee, document rule, quote) that is NOT written in this text.\n"
+             "--- OFFICIAL WEBSITE TEXT ---\n" + source[:9000] + "\n--- END ---\n")
+    prompt = (extra +"You are a careful fact-checker for an education website in Pakistan. Below is an article as JSON. "
               "Find every sentence that states a specific fact that could be wrong or out of date (numbers of marks or "
               "questions, fees, dates, age limits, passing marks, names of officials, website addresses other than the "
               "official ones). Rewrite those sentences to be safe and general (for example: 'check the official "
@@ -116,14 +120,14 @@ def review(a):
     return b if isinstance(b, dict) and valid(b) else a
 
 
-def write(prompt):
+def write(prompt, source=""):
     a = ask(prompt, temperature=0.7)
     if not isinstance(a, dict) or not valid(a):
         a = ask(prompt + "\n\nIMPORTANT: the last answer was too short or broken. "
                                          "Follow the JSON shape exactly and write at least 1300 words.", temperature=0.7)
     if not isinstance(a, dict) or not valid(a):
         raise RuntimeError("Article was not valid")
-    return review(a)
+    return review(a, source)
 
 
 def page_text(url):
@@ -179,7 +183,8 @@ def jobs_article(test):
         host = urllib.parse.urlparse(url).netloc
         follow = [l.rsplit(" -> ", 1)[1] for l in links
                   if re.search(r"open application|all jobs|jobs|advertis|recruitment|vacanc", l.rsplit(" -> ", 1)[0], re.I)
-                  and urllib.parse.urlparse(l.rsplit(" -> ", 1)[1]).netloc == host]
+                  and urllib.parse.urlparse(l.rsplit(" -> ", 1)[1]).netloc == host
+                  and not re.search(r"\.(jpe?g|png|gif|webp|pdf|docx?|xlsx?|zip)(\?|$)", l.rsplit(" -> ", 1)[1], re.I)]
         for extra in list(dict.fromkeys(follow))[:2]:   # also read the site's own jobs pages
             try:
                 t2, l2 = page_text(extra)
@@ -218,7 +223,7 @@ def jobs_article(test):
                   "portals, documents) use ONLY what is written in the official text below; if it is not written there, "
                   "say it in general words and tell readers to follow the advertisement.\n\n" + STYLE +
                   "\n\n--- OFFICIAL WEBSITE TEXT (for facts) ---\n" + text[:9000])
-        a = write(prompt)
+        a = write(prompt, text)
         a["sources"] = [{"title": f"Official {test['short']} website", "url": url}]
         a["jobs"] = jobs
         a["checked"] = TODAY.isoformat()

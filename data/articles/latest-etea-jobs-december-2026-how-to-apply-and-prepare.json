@@ -39,12 +39,12 @@
     {
       "h": "Application Fee Payment and Token Generation",
       "p": [
-        "Every job application submitted through the portal requires a processing fee to cover administrative and testing expenses. The exact fee amount changes depending on the department, pay scale, and specific post, so candidates must check their generated slip for the exact sum. ETEA integrates with authorized payment channels, which often include designated commercial banks and digital payment options such as e-Sahulat tokens or mobile financial applications as specified in the recruitment advertisement.",
-        "When making a payment, ensure that the transaction reference number, consumer number, or CNIC matches the printed deposit slip exactly. If you use a retail e-Sahulat agent, confirm that the receipt clearly shows your transaction ID and that the agent completes the transaction on the official screen. Keep the printed receipt, stamped bank voucher, or electronic transaction confirmation in a safe place. The ETEA portal typically updates the payment status automatically after payment processing, but you should log into your account to confirm that your application status shows as verified."
+        "Every job application submitted through the portal requires a processing fee to cover administrative and testing expenses. The exact fee amount changes depending on the department, pay scale, and specific post, so candidates must check their generated slip for the exact sum. Pay only through the payment channels written on your slip and in the official advertisement.",
+        "When making a payment, ensure that the transaction reference number, consumer number, or CNIC matches the printed deposit slip exactly. Whatever channel you use, make sure the receipt clearly shows your transaction ID. Keep the printed receipt, stamped bank voucher, or electronic transaction confirmation in a safe place. The ETEA portal typically updates the payment status automatically after payment processing, but you should log into your account to confirm that your application status shows as verified."
       ],
       "list": [
         "Check your generated deposit slip for the exact payable fee and approved payment methods.",
-        "Pay through authorized commercial banks or designated digital avenues like e-Sahulat.",
+        "Pay only through the channels written on your slip and in the advertisement.",
         "Collect and safely store the stamped bank copy, agent receipt, or digital payment slip.",
         "Log back into your ETEA profile after payment to verify your application status."
       ]
@@ -121,7 +121,7 @@
     },
     {
       "q": "How do I pay the ETEA application fee?",
-      "a": "After submitting your online application on the ETEA portal, download the deposit slip or fee token. You can pay the prescribed fee through the authorized channels indicated on the slip, such as designated commercial bank branches or digital options like e-Sahulat."
+      "a": "After submitting your online application on the ETEA portal, download the deposit slip or fee token. Pay the fee only through the channels written on the slip and in the official advertisement."
     },
     {
       "q": "How can I download my ETEA roll number slip?",
