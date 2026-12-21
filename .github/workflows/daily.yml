@@ -55,7 +55,11 @@ jobs:
           git config user.email "mcq-bot@users.noreply.github.com"
           git add data/mcqs data/topics.json data/articles data/article_topics.json
           git diff --cached --quiet || git commit -m "Add daily MCQs and guides $(date -u +%F)"
-          git push
+          # if the code changed on GitHub while the bot was working, take those changes first, then save
+          for i in 1 2 3 4 5; do
+            git pull --rebase -X theirs origin main && git push && break
+            echo "Push failed, trying again ($i)"; sleep $((i * 10))
+          done
 
       - name: Build website
         run: python build.py
