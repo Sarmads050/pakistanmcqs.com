@@ -147,7 +147,7 @@ def seo_fix(a, kw):
                 "simple English, the same JSON keys and about the same length:\n- " + "\n- ".join(probs) +
                 f"\n(The main keyword is \"{kw[0]}\". Title: at most 62 characters. Meta description: 140-158 "
                 "characters.)\nReturn ONLY the corrected JSON.\n\n" + json.dumps(a, ensure_ascii=False), 0.3)
-        if not (isinstance(b, dict) and valid(b)):
+        if not (isinstance(b, dict) and valid(b)) or words(b) < 0.85 * words(a):
             continue
         probs2, used2 = seo_problems(b, kw)
         if len(probs2) <= len(probs):
@@ -197,7 +197,7 @@ def valid(a):
         ok = (isinstance(a.get("title"), str) and 20 <= len(a["title"]) <= 90 and isinstance(a.get("desc"), str)
               and isinstance(a.get("intro"), list) and isinstance(a.get("sections"), list) and len(a["sections"]) >= 5
               and all(isinstance(s.get("h"), str) and isinstance(s.get("p", []), list) for s in a["sections"])
-              and words(a) >= 900)
+              and words(a) >= 1100)
     except Exception:
         return False
     return ok and not NON_ENGLISH.search(json.dumps(a, ensure_ascii=False))
@@ -216,7 +216,8 @@ def review(a, source=""):
               "advertisement for the exact number'). Fix any grammar mistakes. Keep everything else, the same JSON keys "
               "and the same length. Return ONLY the corrected JSON.\n\n" + json.dumps(a, ensure_ascii=False))
     b = ask(prompt, temperature=0.2)
-    return b if isinstance(b, dict) and valid(b) else a
+    # keep the fact-checked version only if it did not cut the article short
+    return b if isinstance(b, dict) and valid(b) and words(b) >= 0.85 * words(a) else a
 
 
 def write(prompt, source="", kw=None):
