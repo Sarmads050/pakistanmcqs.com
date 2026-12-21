@@ -546,3 +546,9 @@ main>h2:first-child,.prose>p:first-child{margin-top:.2em}
 .g-src{font-size:.9rem;color:var(--muted)}
 .guides{margin:28px 0}
 .g-art .faq{margin-top:28px}
+.jobs-box{margin:20px 0}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.tbl table{width:100%;border-collapse:collapse;font-size:.92rem;line-height:1.45}
+.tbl th,.tbl td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl th{background:var(--green-l);font-size:.8rem;text-transform:uppercase;letter-spacing:.04em}
+.tbl tr:last-child td{border-bottom:0}

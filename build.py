@@ -696,6 +696,19 @@ def build_guides():
         cta = (f'<aside class="g-cta"><b>Practice while you read</b><p>Try a {esc(cta_name)} with answers and explanations. Free, no sign-up.</p>'
                f'<a class="btn gold" href="{cta_link}">{icon("play", "ico sm")} Start {esc(cta_name)}</a></aside>')
         parts = [f'<div class="g-intro">' + "".join(f"<p>{linkify(q)}</p>" for q in x.get("intro", [])) + "</div>"]
+        if x.get("kind") == "jobs" and "jobs" in x:
+            src = (x.get("sources") or [{}])[0].get("url", "")
+            short = t["short"] if t else "official"
+            if x["jobs"]:
+                rows = "".join(f'<tr><td>{esc(j["post"])}</td><td>{esc(j.get("dept", ""))}</td><td>{esc(j.get("last_date") or "See advertisement")}</td></tr>'
+                               for j in x["jobs"])
+                parts.append(f'<section class="jobs-box"><h2>Jobs listed on the {esc(short)} website</h2>'
+                             f'<p class="small">Checked on {esc(x.get("checked", x.get("date", "")))} from the <a href="{esc(src)}" rel="nofollow noopener" target="_blank">official website</a>. '
+                             'Some listings may be older projects. Open the official advertisement to see if a post is still open.</p>'
+                             f'<div class="tbl"><table><thead><tr><th>Post / project</th><th>Department</th><th>Last date</th></tr></thead><tbody>{rows}</tbody></table></div></section>')
+            else:
+                parts.append(f'<p class="g-note">On {esc(x.get("checked", x.get("date", "")))} we could not find a clear list of jobs on the '
+                             f'<a href="{esc(src)}" rel="nofollow noopener" target="_blank">official website</a>. Please check it directly for new advertisements.</p>')
         if len(secs) > 3:
             parts.append(f'<nav class="toc" aria-label="In this guide"><b>In this guide</b><ol>{toc}</ol></nav>')
         for i, sec in enumerate(secs):

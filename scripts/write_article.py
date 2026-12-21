@@ -141,6 +141,28 @@ def page_text(url):
     return text[:14000], links[:80]
 
 
+def squash(t):
+    return re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
+
+
+def check_jobs(jobs, text):
+    """Keep only jobs whose quote is really on the official page (the AI cannot invent a job)."""
+    page = squash(text)
+    kept = []
+    for j in jobs if isinstance(jobs, list) else []:
+        if not isinstance(j, dict):
+            continue
+        quote, post = squash(str(j.get("quote", ""))), squash(str(j.get("post", "")))
+        if len(quote) < 8 or quote not in page or not post:
+            print("  dropped (not found on the page):", str(j.get("post"))[:80])
+            continue
+        date_ = str(j.get("last_date", "")).strip()
+        if date_ and squash(date_) not in page:
+            date_ = ""   # a date that is not on the page is removed
+        kept.append({"post": str(j["post"])[:140], "dept": str(j.get("department", ""))[:120], "last_date": date_[:40]})
+    return kept[:20]
+
+
 def jobs_article(test):
     for url in OFFICIAL.get(test["slug"], []):
         try:
@@ -148,23 +170,38 @@ def jobs_article(test):
         except Exception as e:
             print("Could not read", url, "-", str(e)[:120])
             continue
+        print(f"Read {url}: {len(text)} characters, {len(links)} job-related links")
+        print("Page text (start):", text[:1500])
         if len(text) < 400:
             print("Too little text on", url)
             continue
         month = TODAY.strftime("%B %Y")
-        prompt = (f"Today is {TODAY.isoformat()}. Below is the text and the links copied TODAY from the official website of "
-                  f"{test['name']} ({test['short']}): {url}\n\n"
+        found = ask(
+            f"Below is the text copied TODAY ({TODAY.isoformat()}) from the official website of {test['name']} "
+            f"({test['short']}): {url}\n\nList the job announcements / recruitment projects written in this text. "
+            "For each one give: post (post or project name), department, last_date (only if a last date or closing date "
+            "is written for it, else empty), and quote: a short piece of 6-20 words COPIED EXACTLY, letter by letter, from "
+            "the text, that shows this job. Do not list admissions, results, answer keys or test schedules. "
+            "Do not invent anything. If there are none, return an empty list.\n"
+            'Return ONLY JSON: [{"post": "", "department": "", "last_date": "", "quote": ""}]\n\n'
+            "--- OFFICIAL WEBSITE TEXT ---\n" + text + "\n\n--- LINKS ON THE PAGE ---\n" + "\n".join(links), 0.1)
+        jobs = check_jobs(found, text + " " + " ".join(links))
+        print(f"Jobs found on the page: {len(found) if isinstance(found, list) else 0}, kept after checking: {len(jobs)}")
+        listed = "\n".join(f"- {j['post']} ({j['dept']})" + (f", last date {j['last_date']}" if j["last_date"] else "")
+                           for j in jobs) or "(no clear job list was found on the page today)"
+        prompt = (f"Today is {TODAY.isoformat()}. We checked the official website of {test['name']} ({test['short']}) "
+                  f"({url}) today. These job announcements are listed there (checked):\n{listed}\n\n"
                   f"Write a helpful article titled like 'Latest {test['short']} Jobs {month}: How to Apply and Prepare'. "
-                  "Use ONLY the job announcements, post names, advertisement numbers and last dates that are clearly written "
-                  "in the text below. Do not add any job, date or number that is not in the text. If the text does not show a "
-                  "clear list of current jobs, write about how to find and apply for "
-                  f"{test['short']} jobs, and tell readers to check the official website. Then explain, step by step, "
-                  f"how to apply on the official website and how to prepare for the {test['short']} test "
+                  "A table of the jobs above is shown on the page already, so do not repeat the full list; you may mention "
+                  "some of them by name. Do not say a job is open, active or new unless a last date is given above. Do not "
+                  "add any job, date, fee or number that is not given above. Then explain, step by step, how to find and "
+                  f"apply for {test['short']} jobs on the official website and how to prepare for the {test['short']} test "
                   "(subjects, past papers, timed practice, interview). Mention the official website address "
-                  f"{url} as the place to confirm every detail.\n\n" + STYLE +
-                  "\n\n--- OFFICIAL WEBSITE TEXT ---\n" + text + "\n\n--- LINKS ON THE PAGE ---\n" + "\n".join(links))
+                  f"{url} as the place to confirm every detail.\n\n" + STYLE)
         a = write(prompt)
         a["sources"] = [{"title": f"Official {test['short']} website", "url": url}]
+        a["jobs"] = jobs
+        a["checked"] = TODAY.isoformat()
         return a
     return None
 
