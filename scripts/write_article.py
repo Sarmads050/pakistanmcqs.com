@@ -140,18 +140,31 @@ def seo_problems(a, kw):
 def seo_fix(a, kw):
     probs, used = seo_problems(a, kw)
     print("SEO check:", "OK" if not probs else "; ".join(probs)[:300])
-    if probs:
+    for _ in range(2):   # up to 2 tries to fix what is missing
+        if not probs:
+            break
         b = ask("Improve the SEO of this article (JSON below). Fix ONLY these points, keep the facts, the meaning, the "
                 "simple English, the same JSON keys and about the same length:\n- " + "\n- ".join(probs) +
-                "\nReturn ONLY the corrected JSON.\n\n" + json.dumps(a, ensure_ascii=False), 0.3)
-        if isinstance(b, dict) and valid(b):
-            probs2, used2 = seo_problems(b, kw)
-            if len(probs2) <= len(probs):
-                a, probs, used = b, probs2, used2
-            print("SEO check after fix:", "OK" if not probs else "; ".join(probs)[:300])
+                f"\n(The main keyword is \"{kw[0]}\". Title: at most 62 characters. Meta description: 140-158 "
+                "characters.)\nReturn ONLY the corrected JSON.\n\n" + json.dumps(a, ensure_ascii=False), 0.3)
+        if not (isinstance(b, dict) and valid(b)):
+            continue
+        probs2, used2 = seo_problems(b, kw)
+        if len(probs2) <= len(probs):
+            a, probs, used = b, probs2, used2
+        print("SEO check after fix:", "OK" if not probs else "; ".join(probs)[:300])
     a["keyword"] = kw[0]
     a["keywords"] = [kw[0]] + used
     return a
+
+
+def article_kw(x):
+    t = {t_["slug"]: t_ for t_ in TESTS}.get(x.get("test") or "")
+    if x.get("kind") == "jobs" and t:
+        return pick_keywords(f"{t['short']} jobs {TODAY.year}", "", t)
+    if x.get("kind") == "test" and t:
+        return pick_keywords(f"{t['short']} test preparation", "", t)
+    return pick_keywords((x.get("keyword") or x.get("topic") or x["title"]).lower(), x.get("topic", x["title"]))
 
 
 def slugify(t):
@@ -370,17 +383,10 @@ def main():
     arts = existing()
     if kind == "seo":   # improve the SEO of older articles (their web address stays the same)
         ai.pick_model()
-        by = {t["slug"]: t for t in TESTS}
         for x in arts:
-            if x.get("keywords"):
+            kw = article_kw(x)
+            if x.get("keywords") and not seo_problems(x, kw)[0]:
                 continue
-            t = by.get(x.get("test") or "")
-            if x.get("kind") == "jobs" and t:
-                kw = pick_keywords(f"{t['short']} jobs {TODAY.year}", "", t)
-            elif x.get("kind") == "test" and t:
-                kw = pick_keywords(f"{t['short']} test preparation", "", t)
-            else:
-                kw = pick_keywords((x.get("keyword") or x.get("topic") or x["title"]).lower(), x.get("topic", x["title"]))
             print("SEO for:", x["slug"], "->", kw[0])
             try:
                 y = seo_fix({k: v for k, v in x.items()}, kw)
