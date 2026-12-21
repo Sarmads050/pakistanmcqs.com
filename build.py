@@ -675,17 +675,29 @@ def build_guides():
         crumbs = [("Home", ""), ("Guides", "guides/"), (x["title"], p)]
         linked = set()
 
+        targets = [(re.compile(r"(?<![A-Za-z>/-])" + re.escape(t_["short"]) + r"(?![A-Za-z<-])"), "tests/" + t_["slug"] + "/", t_["slug"])
+                   for t_ in sorted(TESTS, key=lambda t_: -len(t_["short"])) if t_["short"] != "ETC"]
+        SUBJ_WORDS = {"pakistan-studies": r"Pakistan Studies|Pakistan Affairs", "general-knowledge": r"General Knowledge|Current Affairs",
+                      "islamiat": r"Islamiat|Islamic Studies", "everyday-science": r"Everyday Science|General Science",
+                      "english": r"English grammar|English MCQs|English vocabulary", "computer": r"basic computer|computer knowledge|Computer & IT|IT MCQs",
+                      "urdu": r"Urdu", "math-reasoning": r"analytical reasoning|basic math(?:ematics)?|quantitative reasoning"}
+        targets += [(re.compile(r"(?<![\w>/-])(?:" + w_ + r")(?![\w<])", re.I), page_path(sl, 1), sl) for sl, w_ in SUBJ_WORDS.items() if sl in MCQS]
+        targets += [(re.compile(r"(?<![\w>/-])(?:timed (?:mock )?tests?|mock tests?|online tests?)(?![\w<])", re.I), "random-test/", "rt"),
+                    (re.compile(r"(?<![\w>/-])daily MCQs(?![\w<])", re.I), "daily-mcqs/", "daily"),
+                    (re.compile(r"(?<![\w>/-])(?:solved MCQs|MCQs with answers)(?![\w<])", re.I), "subjects/", "subj")]
+
         def linkify(text):
             out = esc(text)
-            for t in sorted(TESTS, key=lambda t: -len(t["short"])):
-                if t["slug"] in linked:
+            for pat, target, key in targets:
+                if key in linked or len(linked) >= 14:
                     continue
-                pat = re.compile(r"(?<![A-Za-z>/-])" + re.escape(t["short"]) + r"(?![A-Za-z<-])")
-                m = pat.search(out)
-                if m:
-                    url = link(depth, "tests/" + t["slug"] + "/")
-                    out = out[:m.start()] + f'<a href="{url}">{t["short"]}</a>' + out[m.end():]
-                    linked.add(t["slug"])
+                for m in pat.finditer(out):
+                    before = out[:m.start()]
+                    if before.count("<a ") > before.count("</a>"):
+                        continue   # already inside a link
+                    out = out[:m.start()] + f'<a href="{link(depth, target)}">{m.group(0)}</a>' + out[m.end():]
+                    linked.add(key)
+                    break
             return out
 
         secs = x.get("sections", [])
@@ -742,7 +754,9 @@ def build_guides():
                       "image": f"{BASE}/assets/og.png", "inLanguage": "en",
                       "author": {"@type": "Organization", "name": NAME, "url": absurl("")},
                       "publisher": {"@type": "Organization", "name": NAME, "logo": {"@type": "ImageObject", "url": f"{BASE}/assets/icon.png"}},
-                      "mainEntityOfPage": absurl(p), "wordCount": art_words(x)}
+                      "mainEntityOfPage": absurl(p), "wordCount": art_words(x),
+                      "keywords": ", ".join(x.get("keywords") or ([x["keyword"]] if x.get("keyword") else [])),
+                      "about": [{"@type": "Thing", "name": n_} for n_ in ([by_test[x["test"]]["name"]] if x.get("test") in by_test else [])]}
         schemas = [breadcrumbs(crumbs), art_schema] + ([faq_schema(faqs)] if faqs else [])
         title = x["title"] if len(x["title"]) > 50 else f'{x["title"]} | {NAME}'
         write(p, layout(p, title, x.get("desc", ""), '<article class="g-art">' + "".join(parts) + "</article>",

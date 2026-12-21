@@ -8,7 +8,7 @@ on:
   workflow_dispatch:         # lets you run it by hand from the Actions tab
     inputs:
       article:
-        description: "Write an article now: test, guide or jobs (leave empty for the normal schedule)"
+        description: "Write an article now: test, guide or jobs (or seo = improve SEO of old articles). Leave empty for the normal schedule"
         required: false
         default: ""
 

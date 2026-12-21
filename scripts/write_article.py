@@ -50,12 +50,12 @@ Be practical: steps, lists, study plans and tips that really help. Write everyth
 Do NOT invent exact numbers (marks, fees, dates, age limits, passing percentages, number of seats) unless they are
 well known and stable; if something changes from advertisement to advertisement, say "check the official advertisement".
 Never claim to be the official body. No emojis. No Urdu script.
-Use the main keyword naturally in the title, the first paragraph, and one or two headings (no keyword stuffing).
 
 Return ONLY JSON in this shape:
-{"title": "...(55-65 characters, includes the main keyword)",
- "desc": "...(meta description, 140-158 characters)",
- "keyword": "main search keyword",
+{"title": "...(50-62 characters, starts with or contains the main keyword)",
+ "desc": "...(meta description, 140-158 characters, contains the main keyword and a reason to click)",
+ "keyword": "the main keyword",
+ "keywords": ["every extra keyword you used", ...],
  "intro": ["paragraph", "paragraph"],
  "sections": [{"h": "heading", "p": ["paragraph", ...], "list": ["optional bullet", ...]}, ...],
  "faqs": [{"q": "question people search on Google", "a": "2-3 sentence answer"}, ...]}
@@ -66,6 +66,92 @@ def ask(prompt, temperature=0.7):
     """call_gemini already returns the JSON answer as Python data."""
     out = ai.call_gemini(prompt, temperature=temperature)
     return ai.parse_json(out) if isinstance(out, str) else out
+
+
+KEYWORDS = json.loads((DATA / "keywords.json").read_text(encoding="utf-8"))
+SUBJECT_NAMES = {s["slug"]: s["name"] for s in json.loads((DATA / "site.json").read_text(encoding="utf-8"))["subjects"]}
+
+
+def kw_list(items):
+    return [k.replace("{year}", str(TODAY.year)) for k in items]
+
+
+def pick_keywords(primary, text="", test=None):
+    """Main keyword + the most related keywords from our keyword bank (data/keywords.json)."""
+    extra = []
+    if test:
+        extra += kw_list(KEYWORDS["tests"].get(test["slug"], []))
+    low = text.lower()
+    for t in TESTS:   # other tests named in the topic (exact capital letters, e.g. "PPSC")
+        if (test and t["slug"] == test["slug"]) or len(t["short"]) < 3 or t["short"] == "ETC":
+            continue
+        if re.search(r"\b" + re.escape(t["short"]) + r"\b", text):
+            extra += kw_list(KEYWORDS["tests"].get(t["slug"], []))[:3]
+    for slug, name in SUBJECT_NAMES.items():   # subjects named in the topic
+        if name.lower().split(" & ")[0] in low:
+            extra += kw_list(KEYWORDS["subjects"][slug])[:4]
+    extra += kw_list(KEYWORDS["site"])
+    seen, out = {primary.lower()}, []
+    for k in extra:
+        if k.lower() not in seen:
+            seen.add(k.lower())
+            out.append(k)
+    return primary, out[:14]
+
+
+def seo_rules(kw):
+    primary, extra = kw
+    return (f"\n\nSEO (very important, but always natural and readable, never stuffed):\n"
+            f"- MAIN KEYWORD: \"{primary}\". Put it in the title (near the start), in the meta description, in the "
+            "first sentence of the intro, in at least one section heading, and 3-6 times in the body in total.\n"
+            f"- RELATED KEYWORDS (use at least 8 of them, each once or twice, in headings, paragraphs, lists or FAQs): "
+            + "; ".join(extra) + ".\n"
+            "- FAQ questions must be written the way people type them in Google (for example 'How to prepare for ... ?'), "
+            "and should contain keywords.\n"
+            "- Mention practising MCQs, past papers and timed mock tests where it fits (our website offers them free).\n")
+
+
+def seo_problems(a, kw):
+    primary, extra = kw
+    p = primary.lower()
+    heads = " ".join(sec.get("h", "") for sec in a.get("sections", [])).lower()
+    body = json.dumps(a, ensure_ascii=False).lower()
+    first = (a.get("intro") or [""])[0].lower()
+    probs = []
+    if p not in a.get("title", "").lower():
+        probs.append(f"the title must contain the main keyword \"{primary}\"")
+    if len(a.get("title", "")) > 65:
+        probs.append("the title must be 65 characters or shorter")
+    if p not in a.get("desc", "").lower():
+        probs.append("the meta description must contain the main keyword")
+    if not 120 <= len(a.get("desc", "")) <= 160:
+        probs.append("the meta description must be 140-158 characters long")
+    if p not in first[:400]:
+        probs.append("the first intro paragraph must use the main keyword in its first sentence")
+    if p not in heads:
+        probs.append("at least one section heading must contain the main keyword")
+    used = [k for k in extra if k.lower() in body]
+    if len(used) < min(8, len(extra)):
+        missing = [k for k in extra if k.lower() not in body]
+        probs.append("use more of these related keywords naturally: " + "; ".join(missing[:10]))
+    return probs, used
+
+
+def seo_fix(a, kw):
+    probs, used = seo_problems(a, kw)
+    print("SEO check:", "OK" if not probs else "; ".join(probs)[:300])
+    if probs:
+        b = ask("Improve the SEO of this article (JSON below). Fix ONLY these points, keep the facts, the meaning, the "
+                "simple English, the same JSON keys and about the same length:\n- " + "\n- ".join(probs) +
+                "\nReturn ONLY the corrected JSON.\n\n" + json.dumps(a, ensure_ascii=False), 0.3)
+        if isinstance(b, dict) and valid(b):
+            probs2, used2 = seo_problems(b, kw)
+            if len(probs2) <= len(probs):
+                a, probs, used = b, probs2, used2
+            print("SEO check after fix:", "OK" if not probs else "; ".join(probs)[:300])
+    a["keyword"] = kw[0]
+    a["keywords"] = [kw[0]] + used
+    return a
 
 
 def slugify(t):
@@ -120,14 +206,17 @@ def review(a, source=""):
     return b if isinstance(b, dict) and valid(b) else a
 
 
-def write(prompt, source=""):
+def write(prompt, source="", kw=None):
+    if kw:
+        prompt += seo_rules(kw)
     a = ask(prompt, temperature=0.7)
     if not isinstance(a, dict) or not valid(a):
         a = ask(prompt + "\n\nIMPORTANT: the last answer was too short or broken. "
                                          "Follow the JSON shape exactly and write at least 1300 words.", temperature=0.7)
     if not isinstance(a, dict) or not valid(a):
         raise RuntimeError("Article was not valid")
-    return review(a, source)
+    a = review(a, source)
+    return seo_fix(a, kw) if kw else a
 
 
 def page_text(url):
@@ -223,7 +312,7 @@ def jobs_article(test):
                   "portals, documents) use ONLY what is written in the official text below; if it is not written there, "
                   "say it in general words and tell readers to follow the advertisement.\n\n" + STYLE +
                   "\n\n--- OFFICIAL WEBSITE TEXT (for facts) ---\n" + text[:9000])
-        a = write(prompt, text)
+        a = write(prompt, text, pick_keywords(f"{test['short']} jobs {TODAY.year}", listed, test))
         a["sources"] = [{"title": f"Official {test['short']} website", "url": url}]
         a["jobs"] = jobs
         a["checked"] = TODAY.isoformat()
@@ -236,17 +325,27 @@ def test_guide(test):
               f"What we know about it: {test['about']} Usual pattern: {test['pattern']} "
               "Cover: what the test is, who should take it, the usual subjects, a 30-day study plan, how to use past papers, "
               "tips for test day, common mistakes, and what happens after the written test (interview / merit list). "
-              f"Main keyword: 'how to pass {test['short']} test' or '{test['short']} test preparation'.\n\n" + STYLE)
-    return write(prompt)
+              "\n\n" + STYLE)
+    return write(prompt, kw=pick_keywords(f"{test['short']} test preparation", "", test))
 
 
 def general_guide(topic):
-    return write(f"Write a complete article with this topic: \"{topic}\".\n\n" + STYLE)
+    plan = ask(f"For an article with the topic \"{topic}\" for Pakistani job test candidates, give the ONE main search "
+               "keyword (2-5 words, lowercase, what people really type in Google, e.g. 'pakistan studies mcqs' or "
+               "'job test preparation tips'). Return ONLY JSON: {\"keyword\": \"...\"}", 0.2)
+    primary = (plan.get("keyword") if isinstance(plan, dict) else "") or topic.lower()
+    primary = re.sub(r"[^a-z0-9 ]+", "", primary.lower()).strip()[:60] or topic.lower()
+    return write(f"Write a complete article with this topic: \"{topic}\".\n\n" + STYLE, kw=pick_keywords(primary, topic))
 
 
 def save(a, kind, test_slug=None):
     arts = existing()
-    slug = slugify(a.get("title", "article"))
+    base_text = a.get("keyword") or a.get("title", "article")
+    if kind == "jobs":
+        base_text = f"{base_text} {TODAY.strftime('%B')}"
+    elif kind == "test":
+        base_text = f"{base_text} guide"
+    slug = slugify(base_text)
     used = {x["slug"] for x in arts}
     n, base = 2, slug
     while slug in used:
@@ -269,6 +368,30 @@ def main():
         return 1
     ART.mkdir(parents=True, exist_ok=True)
     arts = existing()
+    if kind == "seo":   # improve the SEO of older articles (their web address stays the same)
+        ai.pick_model()
+        by = {t["slug"]: t for t in TESTS}
+        for x in arts:
+            if x.get("keywords"):
+                continue
+            t = by.get(x.get("test") or "")
+            if x.get("kind") == "jobs" and t:
+                kw = pick_keywords(f"{t['short']} jobs {TODAY.year}", "", t)
+            elif x.get("kind") == "test" and t:
+                kw = pick_keywords(f"{t['short']} test preparation", "", t)
+            else:
+                kw = pick_keywords((x.get("keyword") or x.get("topic") or x["title"]).lower(), x.get("topic", x["title"]))
+            print("SEO for:", x["slug"], "->", kw[0])
+            try:
+                y = seo_fix({k: v for k, v in x.items()}, kw)
+            except Exception as e:
+                print("  failed:", str(e)[:150])
+                continue
+            for k in ("slug", "date", "kind", "test", "sources", "jobs", "checked", "topic"):
+                if k in x:
+                    y[k] = x[k]
+            (ART / f"{x['slug']}.json").write_text(json.dumps(y, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return 0
     if not force and any(x.get("date") == TODAY.isoformat() for x in arts):
         print("An article was already written today.")
         return 0
