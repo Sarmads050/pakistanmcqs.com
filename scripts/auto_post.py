@@ -136,7 +136,7 @@ def call_gemini(prompt, temperature=0.8, search=False, model=None):
         req = urllib.request.Request(url, data=body, headers={
             "Content-Type": "application/json", "x-goog-api-key": API_KEY})
         try:
-            with urllib.request.urlopen(req, timeout=240) as r:
+            with urllib.request.urlopen(req, timeout=300) as r:
                 data = json.loads(r.read())
             cand = data["candidates"][0]
             if search:
@@ -169,6 +169,15 @@ def call_gemini(prompt, temperature=0.8, search=False, model=None):
                 continue
             print("Gemini error:", e.code, msg)
             raise
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            # no answer in time / connection broke -> try again, then use another model
+            print("Gemini did not answer in time:", str(e)[:120])
+            if search:
+                raise
+            attempt += 1
+            if attempt >= 2 and not model and next_model(""):
+                attempt = 0
+            continue
         except (KeyError, IndexError, json.JSONDecodeError):
             attempt += 1
             if attempt < 4:

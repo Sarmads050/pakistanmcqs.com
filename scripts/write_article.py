@@ -156,6 +156,11 @@ def check_jobs(jobs, text):
         if len(quote) < 8 or quote not in page or not post:
             print("  dropped (not found on the page):", str(j.get("post"))[:80])
             continue
+        years = [int(y) for y in re.findall(r"\b(20\d\d)\b", " ".join(str(j.get(k, "")) for k in ("post", "quote", "last_date")))]
+        oldest_ok = TODAY.year - (1 if TODAY.month <= 2 else 0)
+        if years and max(years) < oldest_ok:
+            print("  dropped (old listing):", str(j.get("post"))[:80], years)
+            continue
         date_ = str(j.get("last_date", "")).strip()
         if date_ and squash(date_) not in page:
             date_ = ""   # a date that is not on the page is removed
@@ -171,6 +176,18 @@ def jobs_article(test):
             print("Could not read", url, "-", str(e)[:120])
             continue
         print(f"Read {url}: {len(text)} characters, {len(links)} job-related links")
+        host = urllib.parse.urlparse(url).netloc
+        follow = [l.rsplit(" -> ", 1)[1] for l in links
+                  if re.search(r"open application|all jobs|jobs|advertis|recruitment|vacanc", l.rsplit(" -> ", 1)[0], re.I)
+                  and urllib.parse.urlparse(l.rsplit(" -> ", 1)[1]).netloc == host]
+        for extra in list(dict.fromkeys(follow))[:2]:   # also read the site's own jobs pages
+            try:
+                t2, l2 = page_text(extra)
+                print(f"Also read {extra}: {len(t2)} characters")
+                text = (text + " " + t2)[:24000]
+                links += l2
+            except Exception as e:
+                print("Could not read", extra, "-", str(e)[:100])
         print("Page text (start):", text[:1500])
         if len(text) < 400:
             print("Too little text on", url)
@@ -197,7 +214,10 @@ def jobs_article(test):
                   "add any job, date, fee or number that is not given above. Then explain, step by step, how to find and "
                   f"apply for {test['short']} jobs on the official website and how to prepare for the {test['short']} test "
                   "(subjects, past papers, timed practice, interview). Mention the official website address "
-                  f"{url} as the place to confirm every detail.\n\n" + STYLE)
+                  f"{url} as the place to confirm every detail. For practical details (how to apply, fee payment, banks, "
+                  "portals, documents) use ONLY what is written in the official text below; if it is not written there, "
+                  "say it in general words and tell readers to follow the advertisement.\n\n" + STYLE +
+                  "\n\n--- OFFICIAL WEBSITE TEXT (for facts) ---\n" + text[:9000])
         a = write(prompt)
         a["sources"] = [{"title": f"Official {test['short']} website", "url": url}]
         a["jobs"] = jobs
